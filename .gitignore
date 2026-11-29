@@ -1,0 +1,23 @@
+# Credenciais (senha do banco etc.): NUNCA vão para o GitHub
+.env
+# ...mas o modelo sem senha vai, para documentar as variáveis
+!.env.example
+
+# Ambiente virtual (cada pessoa cria o seu com requirements.txt)
+.venv/
+venv/
+
+# Dados: são grandes e podem ser baixados de novo rodando a extração
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# Logs de execução
+logs/*
+!logs/.gitkeep
+
+# Arquivos temporários do Python e do pytest
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/

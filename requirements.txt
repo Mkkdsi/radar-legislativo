@@ -1,0 +1,8 @@
+# Versões fixas (==) para que o projeto rode igual em qualquer computador.
+requests==2.34.2       # requisições HTTP à API
+pandas==3.1.1          # tabelas (DataFrames)
+pyarrow==26.0.1        # salvar/ler arquivos Parquet
+pytest==9.2.0          # rodar os testes em tests/
+python-dotenv==1.2.4   # ler a connection string do arquivo .env
+SQLAlchemy==2.1.9      # conexão com o banco (ver README: instalação em Python puro no Windows)
+pg8000==1.31.6         # driver PostgreSQL escrito só em Python (sem .dll)
