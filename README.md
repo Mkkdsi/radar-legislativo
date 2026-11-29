@@ -151,12 +151,19 @@ de que os problemas do relatório de qualidade não aparecem mais.
 3. Rode:
    ```powershell
    python -m src.carga --teste     # só testa a conexão (SELECT version())
-   python -m src.carga             # carrega as 6 tabelas da silver no schema "silver"
+   python -m src.carga             # upsert das 6 tabelas da silver no schema "silver"
+   python -m src.carga --schema-teste   # ensaio: grava em "silver_teste"
    ```
 
 - As tabelas ficam no schema `silver`, e não no `public`. No Supabase, o `public` fica exposto
   na API automática do projeto.
-- Rodar de novo **substitui** as tabelas (a carga é idempotente) e recria as chaves primárias.
+- A carga é um **upsert**: pela chave primária, insere as linhas novas e atualiza só as que
+  mudaram (e aí `atualizado_em` avança). **Nada é duplicado e nada é apagado**, e rodar de novo
+  com os mesmos dados não muda nada (0 novas, 0 atualizadas).
+- Tudo numa **única transação**: se qualquer tabela falhar, o banco fica exatamente como estava.
+- `proposicao_na_base` e `deputado_na_tabela_deputados` dependem da base inteira, então são
+  recalculadas por SQL depois do upsert.
+- Apagar os schemas de ensaio: `python -m src.controle --apagar-schemas-teste` (só aceita `*_teste`).
 - A connection string e a senha nunca aparecem no terminal nem nos logs: os erros são mascarados (`***`).
 - **Senha com caracteres especiais** (`@ : / ? # [ ] % & +` ou espaço): dentro da URL eles precisam
   ser codificados (percent-encode). Ex.: `@` → `%40`, `#` → `%23`, `:` → `%3A`, `/` → `%2F`,
