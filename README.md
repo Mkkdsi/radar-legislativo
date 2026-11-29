@@ -42,7 +42,10 @@ radar_legislativo/
 │   ├── verificacoes.py    funções que contam problemas de qualidade (usadas nas etapas 2 e 3)
 │   ├── analise_amostra.py ETAPA 2: análise de qualidade da amostra → reports/
 │   ├── tratamento.py      ETAPA 3: bronze → silver
+│   ├── banco.py           conexão com o Supabase (lê o .env, mascara a senha nos erros)
+│   ├── controle.py        tabela de controle das execuções (schema "controle")
 │   └── carga.py           silver → Supabase (PostgreSQL), lendo a connection string do .env
+├── sql/                   scripts SQL (ex.: criação da tabela de controle)
 ├── certs/                 certificado PÚBLICO do Supabase (prod-ca-2021.crt), para a conexão segura
 ├── reports/               relatórios de qualidade, resumo do tratamento e proposta da gold
 ├── logs/                  um arquivo .log por execução de cada etapa
@@ -159,6 +162,21 @@ de que os problemas do relatório de qualidade não aparecem mais.
   ser codificados (percent-encode). Ex.: `@` → `%40`, `#` → `%23`, `:` → `%3A`, `/` → `%2F`,
   `?` → `%3F`, `%` → `%25`, `&` → `%26`, `+` → `%2B`, espaço → `%20`. Ou troque a senha no Supabase
   por uma só com letras e números.
+
+### Tabela de controle (`controle.execucoes`)
+
+Guarda uma linha por execução da carga: quando começou e terminou, `status` (`em_andamento`,
+`sucesso` ou `falha`), a janela de datas buscada na API e quantas linhas entraram ou mudaram por
+tabela. A rotina diária usa a **maior `janela_fim` com `sucesso`** para saber de onde continuar.
+
+```powershell
+python -m src.controle                            # cria o que faltar e mostra as verificações
+python -m src.controle --registrar-carga-inicial  # registra a carga de 180 dias já feita (1 vez)
+```
+
+Todas as tabelas da silver têm `carregado_em` (quando a linha entrou) e `atualizado_em` (quando
+mudou pela última vez), do tipo `timestamptz` (com fuso, guardado em UTC). Elas registram o horário
+da **nossa carga**. As datas que vêm da API continuam sem fuso (decisão F).
 
 **Windows com "Controle Inteligente de Aplicativos" ativo:** ele bloqueia as partes compiladas
 (`.pyd`) do SQLAlchemy (erro *"Uma política de Controle de Aplicativo bloqueou este arquivo"*).
