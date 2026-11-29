@@ -126,7 +126,7 @@ e `.csv` (separador `;` e UTF-8 com BOM, que o Excel em português abre direto):
 |---|---|---|
 | `partidos` | partido | |
 | `deputados` | deputado | partido **atual** (`sigla_partido_atual`, vindo de `uriPartido`), `sem_partido` |
-| `deputados_partidos_historico` | deputado × partido | `partido_atual` marca o atual. A API **não** informa datas de filiação |
+| `deputados_partidos_historico` | deputado × partido | `partido_atual` marca o atual; `chave_partido` = sigla ou `SEM_PARTIDO` (nunca vazia, forma a chave primária com `id_deputado`). A API **não** informa datas de filiação |
 | `proposicoes` | proposição | `origem`: `filtro_data_apresentacao` ou `referencia_votacao` |
 | `votacoes` | votação | `nominal`, `votos_indisponiveis` (404), `proposicao_na_base`, `aprovacao` verdadeiro/falso |
 | `votos` | deputado × votação | `deputado_sigla_partido` = partido **no momento do voto**; `tipo_voto_padronizado`; `tipo_voto_indisponivel` |

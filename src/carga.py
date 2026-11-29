@@ -30,13 +30,13 @@ from sqlalchemy import create_engine, text
 from src import config
 from src.utils import configurar_log
 
-# Tabelas da silver e a chave primária de cada uma (None = sem chave primária).
-# deputados_partidos_historico não tem: sigla_partido é nula para "sem partido",
-# e chave primária não aceita nulo.
+# Tabelas da silver e a chave primária de cada uma.
+# No histórico a chave usa chave_partido (e não sigla_partido), porque a sigla é
+# nula para "sem partido" e chave primária não aceita nulo.
 TABELAS = {
     "partidos": ["id"],
     "deputados": ["id"],
-    "deputados_partidos_historico": None,
+    "deputados_partidos_historico": ["id_deputado", "chave_partido"],
     "proposicoes": ["id"],
     "votacoes": ["id"],
     "votos": ["id_votacao", "deputado_id"],

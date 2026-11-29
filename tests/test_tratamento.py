@@ -13,7 +13,7 @@ import pandas as pd
 from src import config
 from src.tratamento import (
     id_da_uri, limpar_texto, padronizar_nome_coluna, padronizar_sigla_partido,
-    padronizar_tipo_voto, para_booleano, converter_datas, remover_duplicados,
+    padronizar_tipo_voto, para_booleano, converter_datas, remover_duplicados, chave_partido,
     tratar_deputados, tratar_proposicoes, tratar_votos,
 )
 
@@ -55,6 +55,13 @@ def test_padronizar_tipo_voto():
     assert padronizar_tipo_voto("Abstenção") == "abstencao"
     assert padronizar_tipo_voto("Artigo 17") == "artigo_17"
     assert padronizar_tipo_voto(None) is None
+
+
+def test_chave_partido_nunca_vazia():
+    assert chave_partido("PT", False) == "PT"
+    assert chave_partido(None, True) == "SEM_PARTIDO"
+    assert chave_partido(None, False) == "NAO_INFORMADO"
+    assert chave_partido(pd.NA, True) == "SEM_PARTIDO"
 
 
 def test_id_da_uri():
@@ -114,6 +121,12 @@ def test_tratar_deputados_separa_atual_e_historico():
     assert len(historico) == 4                          # 2 partidos × 2 deputados
     assert historico.groupby("id_deputado")["partido_atual"].sum().tolist() == [1, 1]
     assert info["duplicados_removidos"] == 1
+
+    # chave_partido: nunca vazia e única por deputado (vira a chave primária)
+    assert historico["chave_partido"].notna().all()
+    assert not historico.duplicated(["id_deputado", "chave_partido"]).any()
+    assert sorted(historico.loc[historico["id_deputado"] == 2, "chave_partido"]) == \
+        ["SEM_PARTIDO", "UNIÃO"]
 
 
 def test_tratar_proposicoes_marca_origem_e_nao_duplica():

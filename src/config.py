@@ -37,6 +37,9 @@ TIPOS_PROPOSICAO = ["PL", "PEC", "PLP", "MPV"]
 # (descoberto na análise: não aparece na lista de /partidos).
 SIGLA_SEM_PARTIDO = "S.PART."
 ID_SEM_PARTIDO = 36852
+# Valores de `chave_partido` no histórico quando não há sigla (chave primária não aceita nulo)
+CHAVE_SEM_PARTIDO = "SEM_PARTIDO"
+CHAVE_PARTIDO_NAO_INFORMADO = "NAO_INFORMADO"
 ITENS_POR_PAGINA = 100   # o máximo que a API aceita por página
 PAUSA_SEGUNDOS = 0.3     # espera depois de cada requisição (para não sobrecarregar a API)
 TENTATIVAS = 5           # quantas vezes tentar de novo se der erro temporário

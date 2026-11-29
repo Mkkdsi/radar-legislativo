@@ -109,6 +109,20 @@ def padronizar_tipo_voto(tipo):
     return re.sub(r"[^a-z0-9]+", "_", remover_acentos(tipo).lower()).strip("_")
 
 
+def chave_partido(sigla, sem_partido):
+    """Valor que identifica o partido no histórico, NUNCA vazio.
+
+    A chave primária do histórico é id_deputado + chave_partido, e chave
+    primária não aceita nulo. Por isso, quando não há sigla:
+      'PT', False  -> 'PT'
+      None, True   -> 'SEM_PARTIDO'    (a API mandou 'S.PART.')
+      None, False  -> 'NAO_INFORMADO'  (a API mandou a sigla vazia)
+    """
+    if isinstance(sigla, str) and sigla:
+        return sigla
+    return config.CHAVE_SEM_PARTIDO if sem_partido else config.CHAVE_PARTIDO_NAO_INFORMADO
+
+
 def id_da_uri(serie):
     """Pega o número no fim de uma URI como inteiro.
 
@@ -204,10 +218,13 @@ def tratar_deputados(bruto, partidos):
         | (historico["sem_partido"] & df["sem_partido"])
     )
     historico["partido_na_tabela_partidos"] = historico["sigla_partido"].isin(siglas_oficiais)
+    # Chave do histórico (para o upsert): sigla, ou SEM_PARTIDO, nunca vazia
+    historico["chave_partido"] = [chave_partido(s, sp) for s, sp in
+                                  zip(historico["sigla_partido"], historico["sem_partido"])]
+    historico["chave_partido"] = historico["chave_partido"].astype("string")
     # Mesmo deputado + mesmo partido com nomes diferentes ('Zucco'/'Tenente Coronel
     # Zucco') vira 1 linha: o histórico é por deputado × partido, não por nome.
-    historico, agrupadas_hist = remover_duplicados(
-        historico, ["id_deputado", "sigla_partido", "sem_partido"])
+    historico, agrupadas_hist = remover_duplicados(historico, ["id_deputado", "chave_partido"])
 
     # --- deputados: 1 linha por deputado ----------------------------------------
     # Fica a linha do partido atual (o nome pode variar entre linhas: ex.
@@ -493,7 +510,7 @@ def main():
     # Chaves únicas na silver (na bronze de deputados havia repetição)
     chaves = {"partidos": ["id"], "deputados": ["id"], "proposicoes": ["id"],
               "votacoes": ["id"], "votos": ["id_votacao", "deputado_id"],
-              "deputados_partidos_historico": ["id_deputado", "sigla_partido", "sem_partido"]}
+              "deputados_partidos_historico": ["id_deputado", "chave_partido"]}
     chaves_bronze = {"deputados": ["id"], "votacoes": ["id"], "proposicoes": ["id"],
                      "partidos": ["id"], "votos": ["idVotacao", "deputado_id"]}
     for nome, chave in chaves.items():

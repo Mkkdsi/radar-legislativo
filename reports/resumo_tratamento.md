@@ -76,4 +76,4 @@ Mesmas funções de `src/verificacoes.py` usadas na análise, rodadas na bronze 
 | proposicoes | chave repetida (id) | 0 | 0 | ✅ |
 | votacoes | chave repetida (id) | 0 | 0 | ✅ |
 | votos | chave repetida (id_votacao+deputado_id) | 0 | 0 | ✅ |
-| deputados_partidos_historico | chave repetida (id_deputado+sigla_partido+sem_partido) | 0 | 0 | ✅ |
+| deputados_partidos_historico | chave repetida (id_deputado+chave_partido) | 0 | 0 | ✅ |
