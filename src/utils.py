@@ -178,8 +178,10 @@ def ler_jsonl(caminho):
     return linhas
 
 
-def carregar_bronze(dias):
+def carregar_bronze(dias, pasta=None):
     """Lê os 5 arquivos bronze mais recentes de um período e devolve DataFrames.
+
+    `pasta`: onde procurar (padrão data/bronze; a rotina diária usa uma pasta por execução).
 
     Devolve (tabelas, manifesto), onde tabelas é um dicionário
     {"deputados": DataFrame, "partidos": DataFrame, ...}.
@@ -190,19 +192,20 @@ def carregar_bronze(dias):
     """
     import pandas as pd  # importado aqui porque só esta função usa pandas
 
-    manifestos = sorted(config.PASTA_BRONZE.glob(f"_manifesto_*_{dias}d.json"))
+    pasta = pasta or config.PASTA_BRONZE
+    manifestos = sorted(pasta.glob(f"_manifesto_*_{dias}d.json"))
     if not manifestos:
-        raise FileNotFoundError(f"Nenhuma extração completa de {dias} dias em data/bronze.")
+        raise FileNotFoundError(f"Nenhuma extração completa de {dias} dias em {pasta}.")
     manifesto = ler_json(manifestos[-1])
     sufixo = f"{manifesto['data_extracao']}_{dias}d"
 
     tabelas = {}
     for tabela in ["deputados", "partidos", "proposicoes", "votacoes"]:
-        tabelas[tabela] = pd.DataFrame(ler_json(config.PASTA_BRONZE / f"{tabela}_{sufixo}.json"))
+        tabelas[tabela] = pd.DataFrame(ler_json(pasta / f"{tabela}_{sufixo}.json"))
 
     linhas_votos = []
     manifesto["ids_votacoes_404"] = []  # votações cujo endereço de votos deu 404
-    for item in ler_json(config.PASTA_BRONZE / f"votos_{sufixo}.json"):
+    for item in ler_json(pasta / f"votos_{sufixo}.json"):
         if item.get("erro_http") == 404:
             manifesto["ids_votacoes_404"].append(item["idVotacao"])
         for voto in item["dados"]:
@@ -212,7 +215,7 @@ def carregar_bronze(dias):
     tabelas["votos"] = votos
 
     # Proposições buscadas uma a uma por serem referenciadas em votações (se já baixadas)
-    arquivo_ref = config.PASTA_BRONZE / f"proposicoes_referenciadas_{sufixo}.json"
+    arquivo_ref = pasta / f"proposicoes_referenciadas_{sufixo}.json"
     referenciadas = ler_json(arquivo_ref) if arquivo_ref.exists() else []
     tabelas["proposicoes_referenciadas"] = pd.DataFrame(
         [r["dados"] for r in referenciadas if r.get("dados")])

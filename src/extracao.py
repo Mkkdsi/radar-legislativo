@@ -14,15 +14,19 @@ ela continua de onde parou (o progresso fica em data/bronze/_em_andamento_<N>d/)
 """
 import argparse
 import shutil
+import sys
 import time
 from datetime import date
 
 import requests
+from sqlalchemy import text
 
 from src import config
+from src.banco import (ErroConfiguracao, criar_engine, diagnosticar, ler_url_banco, mascarar,
+                       tabela_existe)
 from src.utils import (acrescentar_linha_jsonl, buscar_json, buscar_todas_paginas,
-                       configurar_log, dividir_em_janelas, ler_json, ler_jsonl,
-                       salvar_json)
+                       carregar_bronze, configurar_log, dividir_em_janelas, ler_json,
+                       ler_jsonl, salvar_json)
 
 
 # =============================================================================
@@ -185,37 +189,39 @@ def extrair_votos(pasta, log):
 # CONSOLIDAÇÃO: junta o progresso nos arquivos finais da bronze
 # =============================================================================
 
-def consolidar_bronze(pasta, periodo, log):
-    """Gera os arquivos finais em data/bronze/, um por tabela.
+def consolidar_bronze(pasta, periodo, log, destino=None):
+    """Gera os arquivos finais da bronze, um por tabela, na pasta `destino`.
 
     Nome: <tabela>_<data da extração>_<N>d.json  (ex.: votacoes_2026-11-27_180d.json)
     Não removemos duplicados nem mudamos nada: a bronze é o retrato fiel da API.
+    `destino`: data/bronze (padrão) ou a pasta própria de cada execução da rotina diária.
     """
+    destino = destino or config.PASTA_BRONZE
     sufixo = f"{periodo['data_extracao']}_{periodo['dias']}d"
     contagens = {}
 
     for tabela in ["deputados", "partidos"]:
         dados = ler_json(pasta / f"{tabela}.json")
-        salvar_json(dados, config.PASTA_BRONZE / f"{tabela}_{sufixo}.json")
+        salvar_json(dados, destino / f"{tabela}_{sufixo}.json")
         contagens[tabela] = len(dados)
 
     for tabela in ["proposicoes", "votacoes"]:
         dados = []
         for linha in ler_jsonl(pasta / f"{tabela}.jsonl"):
             dados.extend(linha["registros"])
-        salvar_json(dados, config.PASTA_BRONZE / f"{tabela}_{sufixo}.json")
+        salvar_json(dados, destino / f"{tabela}_{sufixo}.json")
         contagens[tabela] = len(dados)
 
     # Votos: guardamos um item por votação, com os votos crus dentro de "dados".
     votos = ler_jsonl(pasta / "votos.jsonl")
-    salvar_json(votos, config.PASTA_BRONZE / f"votos_{sufixo}.json")
+    salvar_json(votos, destino / f"votos_{sufixo}.json")
     contagens["votos"] = sum(len(v["dados"]) for v in votos)
     contagens["votacoes_com_votos_nominais"] = sum(1 for v in votos if v["dados"])
     contagens["votacoes_com_erro_404"] = sum(1 for v in votos if v.get("erro_http") == 404)
 
     # Manifesto: um "recibo" da extração (quando, qual período, quantos registros).
     manifesto = {**periodo, "contagens": contagens}
-    salvar_json(manifesto, config.PASTA_BRONZE / f"_manifesto_{sufixo}.json")
+    salvar_json(manifesto, destino / f"_manifesto_{sufixo}.json")
 
     for tabela, qtd in contagens.items():
         log.info("Bronze | %-28s %8d", tabela, qtd)
@@ -243,24 +249,28 @@ def ids_proposicoes_referenciadas(votacoes, proposicoes):
     return list(dict.fromkeys(ids))
 
 
-def extrair_proposicoes_referenciadas(dias, log):
+def extrair_proposicoes_referenciadas(dias, log, pasta=None, ids_ja_na_base=()):
     """Busca em /proposicoes/{id} as proposições votadas que não vieram pelo filtro de data.
 
-    Roda sobre a extração completa mais recente de `dias` dias e grava
-    data/bronze/proposicoes_referenciadas_<data>_<N>d.json.
+    Roda sobre a extração completa mais recente de `dias` dias (em `pasta`,
+    padrão data/bronze) e grava proposicoes_referenciadas_<data>_<N>d.json.
+    `ids_ja_na_base`: na rotina diária, as proposições que JÁ estão no banco não
+    são buscadas de novo (decisão C: só as que faltam).
     Também continua de onde parou, com o mesmo esquema de progresso em .jsonl.
     """
-    manifestos = sorted(config.PASTA_BRONZE.glob(f"_manifesto_*_{dias}d.json"))
+    pasta = pasta or config.PASTA_BRONZE
+    manifestos = sorted(pasta.glob(f"_manifesto_*_{dias}d.json"))
     if not manifestos:
         raise FileNotFoundError(f"Nenhuma extração completa de {dias} dias. Rode a extração antes.")
     manifesto = ler_json(manifestos[-1])
     sufixo = f"{manifesto['data_extracao']}_{dias}d"
 
-    votacoes = ler_json(config.PASTA_BRONZE / f"votacoes_{sufixo}.json")
-    proposicoes = ler_json(config.PASTA_BRONZE / f"proposicoes_{sufixo}.json")
-    ids = ids_proposicoes_referenciadas(votacoes, proposicoes)
+    votacoes = ler_json(pasta / f"votacoes_{sufixo}.json")
+    proposicoes = ler_json(pasta / f"proposicoes_{sufixo}.json")
+    ja_na_base = {str(i) for i in ids_ja_na_base}
+    ids = [i for i in ids_proposicoes_referenciadas(votacoes, proposicoes) if i not in ja_na_base]
 
-    progresso = config.PASTA_BRONZE / f"_em_andamento_referenciadas_{sufixo}.jsonl"
+    progresso = pasta / f"_em_andamento_referenciadas_{sufixo}.jsonl"
     feitas = {linha["id"] for linha in ler_jsonl(progresso)}
     faltam = [i for i in ids if i not in feitas]
     log.info("[extra] Proposições referenciadas por votações: %d no total, %d já buscadas, "
@@ -282,15 +292,160 @@ def extrair_proposicoes_referenciadas(dias, log):
             log.info("[extra] %d/%d buscadas (~%.0f min restantes).", n, len(faltam), restante_min)
 
     resultado = ler_jsonl(progresso)
-    salvar_json(resultado, config.PASTA_BRONZE / f"proposicoes_referenciadas_{sufixo}.json")
+    salvar_json(resultado, pasta / f"proposicoes_referenciadas_{sufixo}.json")
 
     recuperadas = sum(1 for r in resultado if r.get("dados"))
     manifesto["contagens"]["proposicoes_referenciadas_recuperadas"] = recuperadas
     manifesto["contagens"]["proposicoes_referenciadas_404"] = len(resultado) - recuperadas
     salvar_json(manifesto, manifestos[-1])
-    progresso.unlink()  # apaga o arquivo de progresso: terminou
+    # Apaga o arquivo de progresso: terminou. missing_ok=True porque, se não havia
+    # nenhuma proposição para buscar (todas já estavam no banco), ele nem foi criado.
+    progresso.unlink(missing_ok=True)
     log.info("[extra] Recuperadas: %d | sem correspondência (404): %d",
              recuperadas, len(resultado) - recuperadas)
+
+
+# =============================================================================
+# ROTINA DIÁRIA (extração incremental): API -> bronze -> silver -> Supabase
+# =============================================================================
+
+def preparar_pasta_janela(inicio, fim, log):
+    """Pasta de progresso da rotina. Retoma só se for a MESMA janela; senão recomeça."""
+    pasta = config.PASTA_BRONZE / "_em_andamento_incremental"
+    periodo = {"dias": (fim - inicio).days + 1, "data_inicio": inicio.isoformat(),
+               "data_fim": fim.isoformat(), "data_extracao": date.today().isoformat()}
+    arquivo_periodo = pasta / "periodo.json"
+    if arquivo_periodo.exists():
+        anterior = ler_json(arquivo_periodo)
+        if (anterior["data_inicio"], anterior["data_fim"]) == (periodo["data_inicio"],
+                                                              periodo["data_fim"]):
+            log.info("Extração inacabada da mesma janela encontrada: RETOMANDO.")
+            return pasta, anterior
+        log.info("Extração inacabada de OUTRA janela encontrada: descartada.")
+        shutil.rmtree(pasta)
+    salvar_json(periodo, arquivo_periodo)
+    return pasta, periodo
+
+
+def extrair_janela(inicio, fim, destino, ids_proposicoes_na_base, log):
+    """Extrai da API só a janela [inicio, fim] e grava a bronze em `destino`.
+
+    O que é buscado:
+      - deputados e partidos: TUDO, sempre (são pequenas; pega trocas de partido)
+      - proposições apresentadas na janela + as citadas por votações da janela
+        que ainda não estão no banco (decisão C)
+      - votações da janela e os votos de cada uma
+    Devolve o tamanho da janela em dias (faz parte do nome dos arquivos).
+    """
+    pasta, periodo = preparar_pasta_janela(inicio, fim, log)
+    janelas = dividir_em_janelas(inicio, fim, config.TAMANHO_JANELA)
+    extrair_deputados(pasta, log)
+    extrair_partidos(pasta, log)
+    extrair_por_janelas("proposicoes", "/proposicoes", params_proposicoes,
+                        janelas, pasta, log, "3/5")
+    extrair_por_janelas("votacoes", "/votacoes", params_votacoes, janelas, pasta, log, "4/5")
+    extrair_votos(pasta, log)
+    consolidar_bronze(pasta, periodo, log, destino=destino)
+    shutil.rmtree(pasta)
+    extrair_proposicoes_referenciadas(periodo["dias"], log, pasta=destino,
+                                      ids_ja_na_base=ids_proposicoes_na_base)
+    return periodo["dias"]
+
+
+def ids_no_banco(engine, schema, tabela):
+    """Ids que já estão numa tabela do banco (vazio se a tabela ainda não existe)."""
+    with engine.connect() as conexao:
+        if not tabela_existe(conexao, schema, tabela):
+            return set()
+        return {linha[0] for linha in conexao.execute(text(f'SELECT id FROM {schema}."{tabela}"'))}
+
+
+def descrever_plano(tipo, ultima, inicio, fim, log):
+    """Mostra, em português, o que a execução vai buscar (usado também no --simular)."""
+    janelas = dividir_em_janelas(inicio, fim, config.TAMANHO_JANELA)
+    if tipo == "completa":
+        log.info("Nenhuma carga com sucesso na tabela de controle: carga COMPLETA de %d dias.",
+                 config.DIAS_PADRAO)
+    else:
+        log.info("Última carga com sucesso até: %s | margem de segurança: %d dias",
+                 ultima, config.MARGEM_DIAS)
+    log.info("Janela: %s a %s (%d dias, %d pedaço(s) de até %d dias)", inicio, fim,
+             (fim - inicio).days + 1, len(janelas), config.TAMANHO_JANELA)
+    log.info("Será buscado na API:")
+    log.info("  - deputados da legislatura atual e partidos: tudo")
+    log.info("  - proposições (%s) apresentadas de %s a %s",
+             "/".join(config.TIPOS_PROPOSICAO), inicio, fim)
+    log.info("  - votações de %s a %s e os votos de cada uma", inicio, fim)
+    log.info("  - proposições citadas por essas votações que ainda não estão no banco")
+
+
+def rodar_rotina(simular, schema_teste, log):
+    """Lê o controle, calcula a janela, extrai, trata, faz o upsert e registra o resultado.
+
+    Importados aqui dentro: só a rotina precisa de banco e de tratamento; a extração
+    comum (python -m src.extracao) continua funcionando sem eles.
+    """
+    from src import carga, controle
+    from src.tratamento import conferir_silver, tratar_bronze
+
+    nomes = config.schemas(teste=schema_teste)
+    try:
+        url = ler_url_banco()
+    except ErroConfiguracao as erro:
+        log.error("Configuração: %s", erro)  # nenhuma dessas mensagens contém o valor
+        sys.exit(1)
+    engine = criar_engine(url)
+    id_execucao = None
+    try:
+        controle.preparar_banco(engine, nomes, log)
+        with engine.connect() as conexao:
+            execucoes = controle.ler_execucoes(conexao, nomes["controle"])
+        ultima = controle.ultima_janela_com_sucesso(execucoes)
+        tipo, inicio, fim = controle.calcular_janela(ultima, date.today())
+        descrever_plano(tipo, ultima, inicio, fim, log)
+
+        if simular:
+            with engine.connect() as conexao:
+                agora = conexao.execute(text("SELECT now()")).scalar()
+                linhas = controle.contar_linhas(conexao, nomes["silver"])
+            ativas = controle.execucoes_ativas(execucoes, agora)
+            log.info("Outra execução em andamento agora? %s", "SIM" if ativas else "não")
+            log.info("Linhas hoje em %s: %s", nomes["silver"], linhas)
+            log.info("SIMULAÇÃO: nada foi buscado na API nem gravado no banco.")
+            return
+
+        id_execucao = controle.iniciar_execucao(engine, nomes, tipo, inicio, fim, log)
+        destino = (config.PASTA_BRONZE / "incremental"
+                   / f"{date.today().isoformat()}_execucao_{id_execucao}")
+        dias = extrair_janela(inicio, fim, destino,
+                              ids_no_banco(engine, nomes["silver"], "proposicoes"), log)
+
+        bronze, manifesto = carregar_bronze(dias, pasta=destino)
+        silver, _ = tratar_bronze(bronze, manifesto, log)
+        problemas = conferir_silver(silver)
+        for problema in problemas:
+            log.warning("Verificação: %s", problema)
+        log.info("Verificações da silver da janela: %d problema(s).", len(problemas))
+
+        inseridas, atualizadas, recalculadas = carga.carregar_silver(
+            engine, nomes["silver"], silver, log)
+        observacao = (f"bronze em {destino.relative_to(config.RAIZ).as_posix()}; "
+                      f"recalculadas {recalculadas}; problemas de verificação: {len(problemas)}")
+        controle.finalizar_execucao(engine, nomes, id_execucao, "sucesso", inseridas,
+                                    atualizadas, observacao=observacao)
+        log.info("Execução #%d: SUCESSO. Novas: %d | atualizadas: %d", id_execucao,
+                 sum(inseridas.values()), sum(atualizadas.values()))
+    except Exception as erro:
+        mensagem = mascarar(f"{type(erro).__name__}: {erro}", url)
+        if id_execucao is not None:
+            try:
+                controle.finalizar_execucao(engine, nomes, id_execucao, "falha",
+                                            erro=mensagem[:2000])
+            except Exception:  # se nem o registro da falha funcionar, o log ainda avisa
+                log.error("Não consegui registrar a falha na tabela de controle.")
+        log.error("Falhou: %s", mensagem)
+        log.error("Diagnóstico: %s", diagnosticar(erro))
+        sys.exit(1)
 
 
 # =============================================================================
@@ -306,16 +461,27 @@ def ler_argumentos():
     parser.add_argument("--referenciadas", action="store_true",
                         help="só busca as proposições referenciadas pelas votações "
                              "de uma extração já concluída")
-    args = parser.parse_args()
-    dias = config.DIAS_TESTE if args.teste else args.dias
-    return dias, args.referenciadas
+    parser.add_argument("--incremental", action="store_true",
+                        help="rotina diária: busca desde a última carga com sucesso "
+                             f"(- {config.MARGEM_DIAS} dias), trata e faz o upsert no Supabase")
+    parser.add_argument("--simular", action="store_true",
+                        help="mostra a janela e o que a rotina buscaria, sem buscar nem gravar")
+    parser.add_argument("--schema-teste", action="store_true",
+                        help="rotina nos schemas de ensaio (silver_teste / controle_teste)")
+    return parser.parse_args()
 
 
 def main():
-    dias, so_referenciadas = ler_argumentos()
-    log = configurar_log(f"extracao_{dias}d")
+    args = ler_argumentos()
+    if args.incremental or args.simular:
+        log = configurar_log("rotina_diaria" if args.incremental else "rotina_simulacao")
+        rodar_rotina(simular=args.simular and not args.incremental,
+                     schema_teste=args.schema_teste, log=log)
+        return
 
-    if so_referenciadas:
+    dias = config.DIAS_TESTE if args.teste else args.dias
+    log = configurar_log(f"extracao_{dias}d")
+    if args.referenciadas:
         extrair_proposicoes_referenciadas(dias, log)
         return
     inicio_execucao = time.time()

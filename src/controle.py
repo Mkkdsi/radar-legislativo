@@ -19,6 +19,7 @@ Preparar o banco (pode rodar quantas vezes quiser, só cria o que falta):
 import argparse
 import json
 import sys
+from datetime import timedelta
 
 from sqlalchemy import text
 
@@ -94,6 +95,102 @@ def registrar_carga_inicial(engine, nomes, log):
                     f"{manifesto['data_extracao']}), feita antes da tabela de controle existir"})
     log.info("Carga inicial registrada: janela %s a %s.",
              manifesto["data_inicio"], manifesto["data_fim"])
+
+
+# =============================================================================
+# REGRAS DA ROTINA DIÁRIA (funções puras: testadas sem banco em tests/test_controle.py)
+# =============================================================================
+
+def ultima_janela_com_sucesso(execucoes):
+    """Até que dia a base já está carregada: a MAIOR janela_fim entre as execuções
+    com status 'sucesso'. Falhas e execuções em andamento não contam.
+    Devolve None se nunca houve sucesso (tabela vazia)."""
+    fins = [e["janela_fim"] for e in execucoes if e["status"] == "sucesso"]
+    return max(fins) if fins else None
+
+
+def calcular_janela(ultima_fim, hoje, margem=config.MARGEM_DIAS,
+                    dias_completa=config.DIAS_PADRAO):
+    """Devolve (tipo, inicio, fim) da próxima execução.
+
+    - Nunca houve sucesso -> 'completa': os últimos 180 dias.
+    - Senão -> 'incremental': de (última data com sucesso - margem) até hoje.
+      A margem pega votações e votos que a Câmara publica com atraso.
+    Ex.: última = 27/11, hoje = 29/11, margem 7 -> 20/11 a 29/11.
+    """
+    if ultima_fim is None:
+        inicio, fim = config.calcular_periodo(dias_completa, hoje)
+        return "completa", inicio, fim
+    inicio = min(ultima_fim - timedelta(days=margem), hoje)
+    return "incremental", inicio, hoje
+
+
+def execucoes_ativas(execucoes, agora, horas=config.HORAS_EXECUCAO_ABANDONADA):
+    """Execuções 'em_andamento' começadas há menos de `horas` horas.
+
+    Se houver alguma, outra rotina está gravando agora: a nova não deve começar.
+    'em_andamento' mais velha que isso = abandonada (ex.: computador desligado no meio).
+    """
+    return [e for e in execucoes if e["status"] == "em_andamento"
+            and agora - e["iniciada_em"] < timedelta(hours=horas)]
+
+
+# =============================================================================
+# REGISTRO DAS EXECUÇÕES NO BANCO
+# =============================================================================
+
+class ExecucaoEmAndamento(Exception):
+    """Já existe outra execução rodando: esta não começa (evita gravar em dobro)."""
+
+
+def ler_execucoes(conexao, schema_controle):
+    """Todas as execuções como lista de dicionários (a tabela é pequena: 1 linha por dia)."""
+    resultado = conexao.execute(text(
+        f"SELECT id_execucao, tipo, status, janela_inicio, janela_fim, iniciada_em "
+        f"FROM {schema_controle}.execucoes ORDER BY id_execucao"))
+    return [dict(linha._mapping) for linha in resultado]
+
+
+def iniciar_execucao(engine, nomes, tipo, inicio, fim, log):
+    """Registra o começo de uma execução e devolve o id dela.
+
+    LOCK TABLE: enquanto esta transação confere e grava, nenhuma outra rotina
+    consegue fazer o mesmo (assim duas nunca começam juntas).
+    """
+    c = nomes["controle"]
+    with engine.begin() as conexao:
+        conexao.execute(text(f"LOCK TABLE {c}.execucoes IN EXCLUSIVE MODE"))
+        agora = conexao.execute(text("SELECT now()")).scalar()
+        ativas = execucoes_ativas(ler_execucoes(conexao, c), agora)
+        if ativas:
+            raise ExecucaoEmAndamento(
+                f"A execução #{ativas[0]['id_execucao']} começou em "
+                f"{ativas[0]['iniciada_em']:%d/%m %H:%M} (UTC) e ainda está em andamento.")
+        abandonadas = conexao.execute(text(
+            f"UPDATE {c}.execucoes SET status = 'falha', terminada_em = now(), "
+            "mensagem_erro = 'abandonada: ficou em andamento por mais de "
+            f"{config.HORAS_EXECUCAO_ABANDONADA} horas' WHERE status = 'em_andamento'")).rowcount
+        if abandonadas:
+            log.warning("%d execução(ões) abandonada(s) marcada(s) como falha.", abandonadas)
+        id_execucao = conexao.execute(text(
+            f"INSERT INTO {c}.execucoes (tipo, janela_inicio, janela_fim) "
+            "VALUES (:tipo, :inicio, :fim) RETURNING id_execucao"),
+            {"tipo": tipo, "inicio": inicio, "fim": fim}).scalar()
+    log.info("Execução #%d registrada (%s, janela %s a %s).", id_execucao, tipo, inicio, fim)
+    return id_execucao
+
+
+def finalizar_execucao(engine, nomes, id_execucao, status, inseridas=None, atualizadas=None,
+                       erro=None, observacao=None):
+    """Grava o fim da execução: status, linhas por tabela e o erro (JÁ mascarado)."""
+    with engine.begin() as conexao:
+        conexao.execute(text(
+            f"UPDATE {nomes['controle']}.execucoes SET status = :status, terminada_em = now(), "
+            "linhas_inseridas = CAST(:ins AS jsonb), linhas_atualizadas = CAST(:atu AS jsonb), "
+            "mensagem_erro = :erro, observacao = :obs WHERE id_execucao = :id"),
+            {"status": status, "id": id_execucao, "erro": erro, "obs": observacao,
+             "ins": json.dumps(inseridas) if inseridas is not None else None,
+             "atu": json.dumps(atualizadas) if atualizadas is not None else None})
 
 
 def apagar_schemas_teste(engine, log):

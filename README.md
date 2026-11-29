@@ -38,7 +38,7 @@ radar_legislativo/
 ├── src/                   todo o código do pipeline
 │   ├── config.py          período, URL da API, caminhos (nada fixo espalhado no código)
 │   ├── utils.py           funções reaproveitadas: log, requisições, paginação, janelas, arquivos
-│   ├── extracao.py        ETAPA 1: API → bronze
+│   ├── extracao.py        ETAPA 1: API → bronze (e a rotina diária incremental)
 │   ├── verificacoes.py    funções que contam problemas de qualidade (usadas nas etapas 2 e 3)
 │   ├── analise_amostra.py ETAPA 2: análise de qualidade da amostra → reports/
 │   ├── tratamento.py      ETAPA 3: bronze → silver
@@ -184,6 +184,29 @@ python -m src.controle --registrar-carga-inicial  # registra a carga de 180 dias
 Todas as tabelas da silver têm `carregado_em` (quando a linha entrou) e `atualizado_em` (quando
 mudou pela última vez), do tipo `timestamptz` (com fuso, guardado em UTC). Elas registram o horário
 da **nossa carga**. As datas que vêm da API continuam sem fuso (decisão F).
+
+### Rotina diária (extração incremental: API → bronze → silver → Supabase)
+
+```powershell
+python -m src.extracao --simular       # mostra a janela e o que seria buscado, sem buscar nem gravar
+python -m src.extracao --incremental   # roda de verdade: extrai, trata, faz o upsert e registra
+python -m src.extracao --incremental --schema-teste   # ensaio em silver_teste / controle_teste
+```
+
+1. Lê a tabela de controle. A janela vai da **última carga com sucesso menos 7 dias** (margem de
+   segurança para votos registrados com atraso) **até hoje**. Se não houver nenhum sucesso, faz a
+   carga completa de 180 dias.
+2. Registra a execução como `em_andamento`. Se outra execução estiver rodando, ela não começa.
+   Uma execução `em_andamento` há mais de 6 horas é considerada abandonada e marcada como `falha`.
+3. Extrai a janela da API. Deputados e partidos vêm sempre inteiros, para pegar trocas de partido.
+   Das proposições citadas pelas votações, só busca as que **ainda não estão no banco**.
+4. Trata a bronze da janela com as mesmas regras da etapa 3, confere e faz o **upsert** numa única
+   transação.
+5. Marca a execução como `sucesso`, com as linhas novas e atualizadas por tabela, ou como `falha`,
+   com a mensagem de erro (senha mascarada). Uma falha **não muda a silver**, e a próxima execução
+   recomeça da última com sucesso, sem perder nenhum dia.
+
+A bronze de cada execução fica em `data/bronze/incremental/<data>_execucao_<id>/`.
 
 **Windows com "Controle Inteligente de Aplicativos" ativo:** ele bloqueia as partes compiladas
 (`.pyd`) do SQLAlchemy (erro *"Uma política de Controle de Aplicativo bloqueou este arquivo"*).

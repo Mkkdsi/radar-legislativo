@@ -266,11 +266,13 @@ def tratar_proposicoes(bruto, referenciadas, log=None):
       - 'filtro_data_apresentacao': apresentadas no período (PL, PEC, PLP, MPV)
       - 'referencia_votacao': votadas no período, buscadas em /proposicoes/{id}
     """
-    partes = [bruto[COLUNAS_PROPOSICAO].assign(origem="filtro_data_apresentacao")]
+    # reindex (e não [colunas]): funciona mesmo se a janela não trouxe nenhuma proposição
+    partes = [bruto.reindex(columns=COLUNAS_PROPOSICAO).assign(origem="filtro_data_apresentacao")]
     if len(referenciadas):
         # O detalhe (/proposicoes/{id}) tem muitas colunas a mais; ficamos com as
         # mesmas da listagem, para a tabela ter um formato só.
-        partes.append(referenciadas[COLUNAS_PROPOSICAO].assign(origem="referencia_votacao"))
+        partes.append(referenciadas.reindex(columns=COLUNAS_PROPOSICAO)
+                      .assign(origem="referencia_votacao"))
     df = pd.concat(partes, ignore_index=True)
 
     df = limpar_textos(df)
@@ -284,6 +286,8 @@ def tratar_proposicoes(bruto, referenciadas, log=None):
 
 
 def tratar_votacoes(bruto, ids_com_votos, ids_404, ids_proposicoes, log=None):
+    if bruto.empty:  # janela sem votações (ex.: recesso): nada a tratar
+        return pd.DataFrame(), {"duplicados_removidos": 0}
     df = limpar_textos(bruto)
     df, duplicados = remover_duplicados(df)
     df, duplicados_id = remover_duplicados(df, ["id"])
@@ -309,6 +313,8 @@ def tratar_votacoes(bruto, ids_com_votos, ids_404, ids_proposicoes, log=None):
 
 def tratar_votos(bruto, ids_votacoes, ids_deputados):
     """Votos: o partido mantido é o do deputado NO MOMENTO DO VOTO (vem no próprio voto)."""
+    if bruto.empty:  # janela sem votação nominal: nada a tratar
+        return pd.DataFrame(), {"duplicados_removidos": 0, "votos_sem_votacao_removidos": 0}
     df = limpar_textos(bruto)
     df, duplicados = remover_duplicados(df)
     df, duplicados_chave = remover_duplicados(df, ["idVotacao", "deputado_id"])
@@ -441,6 +447,49 @@ def nulos(df):
     return int(df.isna().sum().sum())
 
 
+def tratar_bronze(bronze, manifesto, log=None):
+    """Aplica o tratamento de todas as tabelas. Devolve (silver, infos).
+
+    silver = {nome_da_tabela: DataFrame}; infos = o que cada tratamento removeu.
+    Usada aqui (180 dias) e pela rotina diária (só a janela).
+    """
+    partidos, info_par = tratar_partidos(bronze["partidos"])
+    deputados, historico, info_dep = tratar_deputados(bronze["deputados"], partidos)
+    proposicoes, info_prop = tratar_proposicoes(bronze["proposicoes"],
+                                                bronze["proposicoes_referenciadas"], log)
+    votacoes, info_vot = tratar_votacoes(bronze["votacoes"],
+                                         ids_com_votos=bronze["votos"].get("idVotacao", []),
+                                         ids_404=manifesto["ids_votacoes_404"],
+                                         ids_proposicoes=proposicoes["id"], log=log)
+    votos, info_votos = tratar_votos(bronze["votos"], votacoes.get("id", []), deputados["id"])
+
+    silver = {"partidos": partidos, "deputados": deputados,
+              "deputados_partidos_historico": historico, "proposicoes": proposicoes,
+              "votacoes": votacoes, "votos": votos}
+    infos = {"partidos": info_par, "deputados": info_dep, "proposicoes": info_prop,
+             "votacoes": info_vot, "votos": info_votos}
+    return silver, infos
+
+
+def conferir_silver(silver):
+    """Roda as verificações de problema em cada tabela tratada.
+
+    Devolve a lista de problemas encontrados (vazia = tudo certo).
+    """
+    problemas = []
+    for nome, df in silver.items():
+        if df.empty:
+            continue
+        if nome != "deputados_partidos_historico":
+            for verificacao, qtd in contar_problemas(df).items():
+                if qtd:
+                    problemas.append(f"{nome}: {verificacao} = {qtd}")
+        repetidas = v.contar_duplicados_por_chave(df, config.CHAVES_SILVER[nome])
+        if repetidas:
+            problemas.append(f"{nome}: chave repetida = {repetidas}")
+    return problemas
+
+
 # =============================================================================
 # PROGRAMA PRINCIPAL
 # =============================================================================
@@ -455,19 +504,10 @@ def main():
     sufixo = f"{manifesto['data_extracao']}_{dias}d"
     log.info("Bronze de %s a %s carregada.", manifesto["data_inicio"], manifesto["data_fim"])
 
-    partidos, info_par = tratar_partidos(bronze["partidos"])
-    deputados, historico, info_dep = tratar_deputados(bronze["deputados"], partidos)
-    proposicoes, info_prop = tratar_proposicoes(bronze["proposicoes"],
-                                                bronze["proposicoes_referenciadas"], log)
-    votacoes, info_vot = tratar_votacoes(bronze["votacoes"],
-                                         ids_com_votos=bronze["votos"]["idVotacao"],
-                                         ids_404=manifesto["ids_votacoes_404"],
-                                         ids_proposicoes=proposicoes["id"], log=log)
-    votos, info_votos = tratar_votos(bronze["votos"], votacoes["id"], deputados["id"])
-
-    silver = {"partidos": partidos, "deputados": deputados,
-              "deputados_partidos_historico": historico, "proposicoes": proposicoes,
-              "votacoes": votacoes, "votos": votos}
+    silver, infos = tratar_bronze(bronze, manifesto, log)
+    info_par, info_dep, info_prop = infos["partidos"], infos["deputados"], infos["proposicoes"]
+    info_vot, info_votos = infos["votacoes"], infos["votos"]
+    votacoes, votos = silver["votacoes"], silver["votos"]
     for nome, df in silver.items():
         salvar_silver(df, nome, sufixo, log)
 
