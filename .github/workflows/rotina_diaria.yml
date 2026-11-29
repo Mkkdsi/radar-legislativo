@@ -1,0 +1,57 @@
+# Rotina diária do Radar Legislativo: API da Câmara -> bronze -> silver -> Supabase.
+#
+# Quem dispara: o n8n (todo dia às 6h de Brasília), chamando a API do GitHub
+# ("workflow_dispatch"). Também dá para rodar à mão: aba Actions > Rotina diária > Run workflow.
+#
+# Os valores secretos vêm de Settings > Secrets and variables > Actions.
+# O GitHub esconde esses valores nos logs (aparecem como ***).
+
+name: Rotina diária
+
+on:
+  workflow_dispatch:
+  # Agendamento reserva no próprio GitHub (desligado: quem agenda é o n8n).
+  # ATENÇÃO: o cron do GitHub usa UTC. 9h UTC = 6h de Brasília.
+  # Para ligar, tire o "#" das duas linhas abaixo.
+  # schedule:
+  #   - cron: "0 9 * * *"
+
+# Nunca duas rotinas ao mesmo tempo (a tabela de controle também protege contra isso).
+concurrency:
+  group: rotina-diaria
+  cancel-in-progress: false
+
+# O workflow só precisa LER o código do repositório.
+permissions:
+  contents: read
+
+jobs:
+  rotina:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90      # a incremental leva ~3 min; uma carga completa, ~40 min
+    env:
+      # "Hoje" no fuso de Brasília (as datas da API são de Brasília, decisão F).
+      # Os horários de carga (timestamptz) continuam corretos em qualquer fuso.
+      TZ: America/Sao_Paulo
+    steps:
+      - name: Baixar o código do repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar o Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          cache: pip
+
+      - name: Instalar as bibliotecas (requirements.txt)
+        run: pip install -r requirements.txt
+
+      - name: Rodar os testes (se algum falhar, a rotina nem começa)
+        run: python -m pytest -q
+
+      - name: Rodar a rotina incremental
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python -m src.extracao --incremental

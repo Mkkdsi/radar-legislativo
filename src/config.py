@@ -105,6 +105,16 @@ MARGEM_DIAS = 7
 # Uma execução "em_andamento" mais nova que isso impede outra de começar
 # (evita duas rotinas gravando ao mesmo tempo). Mais velha = abandonada.
 HORAS_EXECUCAO_ABANDONADA = 6
+
+# -----------------------------------------------------------------------------
+# SUPABASE STORAGE (cópia da bronze de cada execução)
+# -----------------------------------------------------------------------------
+# No GitHub Actions o computador é apagado no fim de cada execução, então a bronze
+# vai para um bucket PRIVADO do Supabase Storage. Os VALORES ficam no .env / Secrets;
+# aqui só os NOMES das variáveis.
+VARIAVEL_SUPABASE_URL = "SUPABASE_URL"            # ex.: https://xxxx.supabase.co
+VARIAVEL_SUPABASE_CHAVE = "SUPABASE_SECRET_KEY"   # chave secreta (nunca no código!)
+BUCKET_BRONZE = "bronze"
 # Certificado da autoridade (CA) do Supabase: baixado no painel do projeto
 # (Database Settings > SSL Configuration > Download certificate). É PÚBLICO (não é senha).
 # Com ele, o Python consegue confirmar que está falando mesmo com o servidor do Supabase.

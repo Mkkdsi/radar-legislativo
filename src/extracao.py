@@ -385,7 +385,7 @@ def rodar_rotina(simular, schema_teste, log):
     Importados aqui dentro: só a rotina precisa de banco e de tratamento; a extração
     comum (python -m src.extracao) continua funcionando sem eles.
     """
-    from src import carga, controle
+    from src import carga, controle, storage
     from src.tratamento import conferir_silver, tratar_bronze
 
     nomes = config.schemas(teste=schema_teste)
@@ -410,6 +410,9 @@ def rodar_rotina(simular, schema_teste, log):
                 linhas = controle.contar_linhas(conexao, nomes["silver"])
             ativas = controle.execucoes_ativas(execucoes, agora)
             log.info("Outra execução em andamento agora? %s", "SIM" if ativas else "não")
+            log.info("Cópia da bronze no Supabase Storage: %s",
+                     "configurada" if storage.ler_config_storage() else
+                     "NÃO configurada (no GitHub Actions isso seria erro)")
             log.info("Linhas hoje em %s: %s", nomes["silver"], linhas)
             log.info("SIMULAÇÃO: nada foi buscado na API nem gravado no banco.")
             return
@@ -419,6 +422,9 @@ def rodar_rotina(simular, schema_teste, log):
                    / f"{date.today().isoformat()}_execucao_{id_execucao}")
         dias = extrair_janela(inicio, fim, destino,
                               ids_no_banco(engine, nomes["silver"], "proposicoes"), log)
+        # Cópia da bronze no Supabase Storage ANTES do upsert: se o envio falhar,
+        # a execução vira "falha" e o banco não muda (amanhã a janela cobre de novo).
+        no_storage = storage.enviar_bronze(destino, log)
 
         bronze, manifesto = carregar_bronze(dias, pasta=destino)
         silver, _ = tratar_bronze(bronze, manifesto, log)
@@ -430,6 +436,7 @@ def rodar_rotina(simular, schema_teste, log):
         inseridas, atualizadas, recalculadas = carga.carregar_silver(
             engine, nomes["silver"], silver, log)
         observacao = (f"bronze em {destino.relative_to(config.RAIZ).as_posix()}; "
+                      f"storage: {no_storage or 'não enviado'}; "
                       f"recalculadas {recalculadas}; problemas de verificação: {len(problemas)}")
         controle.finalizar_execucao(engine, nomes, id_execucao, "sucesso", inseridas,
                                     atualizadas, observacao=observacao)

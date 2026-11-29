@@ -44,8 +44,11 @@ radar_legislativo/
 │   ├── tratamento.py      ETAPA 3: bronze → silver
 │   ├── banco.py           conexão com o Supabase (lê o .env, mascara a senha nos erros)
 │   ├── controle.py        tabela de controle das execuções (schema "controle")
+│   ├── storage.py         cópia da bronze no Supabase Storage (bucket privado "bronze")
 │   └── carga.py           silver → Supabase (PostgreSQL), lendo a connection string do .env
 ├── sql/                   scripts SQL (ex.: criação da tabela de controle)
+├── .github/workflows/     rotina diária no GitHub Actions (rotina_diaria.yml)
+├── n8n/                   fluxo do n8n que dispara a rotina (sem token: ele fica no n8n)
 ├── certs/                 certificado PÚBLICO do Supabase (prod-ca-2021.crt), para a conexão segura
 ├── reports/               relatórios de qualidade, resumo do tratamento e proposta da gold
 ├── logs/                  um arquivo .log por execução de cada etapa
@@ -206,7 +209,28 @@ python -m src.extracao --incremental --schema-teste   # ensaio em silver_teste /
    com a mensagem de erro (senha mascarada). Uma falha **não muda a silver**, e a próxima execução
    recomeça da última com sucesso, sem perder nenhum dia.
 
-A bronze de cada execução fica em `data/bronze/incremental/<data>_execucao_<id>/`.
+A bronze de cada execução fica em `data/bronze/incremental/<data>_execucao_<id>/`. Se o `.env` tiver
+`SUPABASE_URL` e `SUPABASE_SECRET_KEY`, ela também é copiada para o bucket privado `bronze` do
+Supabase Storage, **antes** do upsert. Se essa cópia falhar, a execução vira `falha` e o banco não muda.
+
+### Automação: n8n → GitHub Actions → Supabase
+
+```
+n8n (no seu PC, 6h de Brasília) --chama a API do GitHub--> GitHub Actions
+    --> python -m src.extracao --incremental --> Supabase (silver + controle + Storage)
+```
+
+- `.github/workflows/rotina_diaria.yml`: instala o Python e as bibliotecas, roda os testes e, se
+  passarem, roda a rotina incremental. Para rodar à mão: aba **Actions → Rotina diária → Run workflow**.
+- Segredos em **Settings → Secrets and variables → Actions**: `DATABASE_URL`, `SUPABASE_URL` e
+  `SUPABASE_SECRET_KEY`. No GitHub Actions a cópia no Storage é **obrigatória**, porque o computador
+  do GitHub é apagado no fim de cada execução.
+- O cron do GitHub usa **UTC** (9h UTC = 6h de Brasília). O agendamento reserva está no arquivo,
+  desligado, porque quem agenda é o n8n.
+- `n8n/rotina_diaria_n8n.json`: fluxo para importar no n8n (gatilho às 6h, fuso `America/Sao_Paulo`,
+  e chamada à API do GitHub). Não contém o token. O token (fine-grained, só este repositório,
+  permissão **Actions: Read and write**) fica só nas **Credentials** do n8n, como cabeçalho
+  `Authorization` com o valor `Bearer <token>`.
 
 **Windows com "Controle Inteligente de Aplicativos" ativo:** ele bloqueia as partes compiladas
 (`.pyd`) do SQLAlchemy (erro *"Uma política de Controle de Aplicativo bloqueou este arquivo"*).
