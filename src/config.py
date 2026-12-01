@@ -122,3 +122,47 @@ ARQUIVO_CA_BANCO = RAIZ / "certs" / "prod-ca-2021.crt"
 
 # Nomes das 5 tabelas, na ordem em que são extraídas
 TABELAS = ["deputados", "partidos", "proposicoes", "votacoes", "votos"]
+
+# -----------------------------------------------------------------------------
+# CAMADA DE IA (classificação temática das proposições, com o Gemini)
+# -----------------------------------------------------------------------------
+# A chave fica no .env / Secrets; aqui só o NOME da variável.
+VARIAVEL_GEMINI = "GEMINI_API_KEY"
+PASTA_PROMPTS = RAIZ / "prompts"
+# Trocar o prompt = criar prompts/classificacao_v2.md e mudar esta linha.
+# As classificações da v1 continuam no banco; a v2 entra ao lado (dá para comparar).
+VERSAO_PROMPT = "v1"
+# Flash-Lite estável mais novo (aistudio.google.com/docs/models, consultado em 01/12/2026)
+MODELO_IA = "gemini-3.5-flash-lite"
+# Só estes tipos são classificados (REQ e SLD ficam para uma próxima etapa)
+TIPOS_CLASSIFICAR = ["PL", "PLP", "MPV", "PEC"]
+# Temperatura 0 = a IA escolhe sempre a resposta mais provável (menos variação)
+TEMPERATURA_IA = 0
+# Quanto a IA "pensa" antes de responder: minimal / low / medium / high.
+# Classificar ementa curta é tarefa simples; pensar mais só gasta tokens.
+NIVEL_RACIOCINIO_IA = "minimal"
+# Várias proposições por chamada: o free tier limita CHAMADAS por minuto e por dia,
+# e as instruções (o prompt) são enviadas uma vez por chamada, não uma por proposição.
+PROPOSICOES_POR_CHAMADA = 20
+# Limites do free tier. O Google NÃO publica os números na documentação: veja os seus
+# em aistudio.google.com > Usage / Rate limit e ajuste aqui. Valores conservadores.
+# O limite diário zera à meia-noite do horário do Pacífico (5h ou 6h de Brasília).
+LIMITE_CHAMADAS_POR_MINUTO = 10
+LIMITE_CHAMADAS_POR_DIA = 500
+# Quantas vezes esperar e tentar de novo quando a API pede para ir mais devagar (429)
+TENTATIVAS_IA = 5
+MAX_TEMAS_SECUNDARIOS = 2
+TAMANHO_MAX_RESUMO = 200
+# Preço do plano PAGO (Standard), em dólares por 1 milhão de tokens, para estimar
+# quanto a classificação custaria fora do free tier (aistudio.google.com/docs/pricing,
+# consultado em 01/12/2026). O preço de saída já inclui os tokens de raciocínio.
+PRECOS_IA_USD = {
+    "gemini-3.5-flash-lite": {"entrada": 0.30, "saida": 2.50},
+}
+# Temas oficiais da Câmara: na rotina diária, no máximo esta quantidade por execução
+# (a primeira busca completa, ~3.300 proposições, é feita à mão com --temas-oficiais).
+LIMITE_TEMAS_OFICIAIS_ROTINA = 300
+# A cada quantas proposições o progresso da busca dos temas oficiais é gravado
+LOTE_TEMAS_OFICIAIS = 50
+# Fuso em que o Google zera a cota diária do free tier
+FUSO_COTA_GEMINI = "America/Los_Angeles"

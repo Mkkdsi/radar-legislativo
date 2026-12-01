@@ -54,4 +54,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          # Camada de IA (classificação das proposições novas). Sem este Secret, a
+          # classificação é pulada com um aviso e a carga de dados roda normalmente.
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python -m src.extracao --incremental

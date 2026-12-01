@@ -454,6 +454,15 @@ def rodar_rotina(simular, schema_teste, log):
         log.error("Diagnóstico: %s", diagnosticar(erro))
         sys.exit(1)
 
+    # Camada de IA: SÓ depois da carga confirmada. Se a IA falhar, vira aviso no log
+    # e a carga de dados continua valendo (o que faltou é classificado amanhã).
+    try:
+        from src.classificacao_banco import classificar_na_rotina
+        classificar_na_rotina(engine, nomes, id_execucao, log)
+    except Exception as erro:  # proteção extra: a IA nunca derruba a rotina
+        log.warning("Camada de IA não rodou: %s",
+                    mascarar(f"{type(erro).__name__}: {erro}", url)[:500])
+
 
 # =============================================================================
 # PROGRAMA PRINCIPAL

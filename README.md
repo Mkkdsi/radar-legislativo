@@ -12,7 +12,9 @@ Montar um pipeline de dados reproduzível que:
 2. **avalia a qualidade** desses dados numa amostra e documenta cada problema encontrado;
 3. **trata** os dados com funções testadas, gerando tabelas limpas e padronizadas;
 4. **carrega** as tabelas num banco PostgreSQL (Supabase), para análises e dashboards;
-5. (próxima etapa) organiza tudo num **modelo estrela** (camada gold) para responder perguntas
+5. **classifica** cada proposição por tema com IA (Gemini), sempre com a mesma lista de temas e o
+   mesmo critério, medindo tokens e custo (ver [Camada de IA](#camada-de-ia));
+6. (próxima etapa) organiza tudo num **modelo estrela** (camada gold) para responder perguntas
    como *"como cada partido votou nas proposições de um período?"*.
 
 ## Arquitetura medalhão (bronze → silver → gold)
@@ -45,16 +47,20 @@ radar_legislativo/
 │   ├── banco.py           conexão com o Supabase (lê o .env, mascara a senha nos erros)
 │   ├── controle.py        tabela de controle das execuções (schema "controle")
 │   ├── storage.py         cópia da bronze no Supabase Storage (bucket privado "bronze")
-│   └── carga.py           silver → Supabase (PostgreSQL), lendo a connection string do .env
-├── sql/                   scripts SQL (ex.: criação da tabela de controle)
+│   ├── carga.py           silver → Supabase (PostgreSQL), lendo a connection string do .env
+│   ├── temas.py           CAMADA DE IA: lista de temas e correspondência com os temas da Câmara
+│   ├── classificacao.py   CAMADA DE IA: prompt, chamada ao Gemini, validação do JSON, custo, piloto
+│   └── classificacao_banco.py  CAMADA DE IA: o que classificar, lotes, cota diária, resumo
+├── prompts/               prompts versionados da IA (classificacao_v1.md)
+├── sql/                   scripts SQL (tabela de controle e tabelas da Camada de IA)
 ├── .github/workflows/     rotina diária no GitHub Actions (rotina_diaria.yml)
 ├── n8n/                   fluxo do n8n que dispara a rotina (sem token: ele fica no n8n)
 ├── certs/                 certificado PÚBLICO do Supabase (prod-ca-2021.crt), para a conexão segura
 ├── reports/               relatórios de qualidade, resumo do tratamento e proposta da gold
 ├── logs/                  um arquivo .log por execução de cada etapa
 ├── notebooks/             exploração livre (Jupyter), fora do pipeline oficial
-├── tests/                 testes automáticos das funções de tratamento
-├── .env                   connection string do banco (SECRETO, fora do Git)
+├── tests/                 testes automáticos (tratamento, carga, controle, storage e Camada de IA)
+├── .env                   connection string do banco e chaves (SECRETO, fora do Git)
 ├── .env.example           modelo do .env, sem senha (vai para o Git)
 ├── requirements.txt       bibliotecas e versões exatas
 ├── .gitignore             o que o Git não deve versionar (dados, logs, .venv)
@@ -208,6 +214,9 @@ python -m src.extracao --incremental --schema-teste   # ensaio em silver_teste /
 5. Marca a execução como `sucesso`, com as linhas novas e atualizadas por tabela, ou como `falha`,
    com a mensagem de erro (senha mascarada). Uma falha **não muda a silver**, e a próxima execução
    recomeça da última com sucesso, sem perder nenhum dia.
+6. Só depois do `sucesso`: **Camada de IA**. Busca os temas oficiais e classifica as proposições
+   novas (ver [Camada de IA](#camada-de-ia)). Se a IA falhar ou a cota do dia acabar, fica só um
+   aviso no log: a carga de dados **não é desfeita**, e o que faltou é classificado no dia seguinte.
 
 A bronze de cada execução fica em `data/bronze/incremental/<data>_execucao_<id>/`. Se o `.env` tiver
 `SUPABASE_URL` e `SUPABASE_SECRET_KEY`, ela também é copiada para o bucket privado `bronze` do
@@ -222,8 +231,9 @@ n8n (no seu PC, 6h de Brasília) --chama a API do GitHub--> GitHub Actions
 
 - `.github/workflows/rotina_diaria.yml`: instala o Python e as bibliotecas, roda os testes e, se
   passarem, roda a rotina incremental. Para rodar à mão: aba **Actions → Rotina diária → Run workflow**.
-- Segredos em **Settings → Secrets and variables → Actions**: `DATABASE_URL`, `SUPABASE_URL` e
-  `SUPABASE_SECRET_KEY`. No GitHub Actions a cópia no Storage é **obrigatória**, porque o computador
+- Segredos em **Settings → Secrets and variables → Actions**: `DATABASE_URL`, `SUPABASE_URL`,
+  `SUPABASE_SECRET_KEY` e `GEMINI_API_KEY` (Camada de IA; sem ele a classificação é pulada com um
+  aviso e o resto da rotina roda normalmente). No GitHub Actions a cópia no Storage é **obrigatória**, porque o computador
   do GitHub é apagado no fim de cada execução.
 - O cron do GitHub usa **UTC** (9h UTC = 6h de Brasília). O agendamento reserva está no arquivo,
   desligado, porque quem agenda é o n8n.
@@ -240,6 +250,200 @@ Solução: reinstalar o SQLAlchemy em Python puro (não precisa mexer na seguran
 $env:DISABLE_SQLALCHEMY_CEXT = "1"
 pip install --force-reinstall --no-deps --no-binary sqlalchemy sqlalchemy==2.1.9
 ```
+
+## Camada de IA
+
+### A dor que ela resolve
+
+Na Bússola Política, cada analista classifica as proposições do seu jeito: o mesmo projeto pode
+cair em "economia" para um e em "consumidor" para outro. A Camada de IA classifica **todas** as
+proposições com **a mesma lista de temas e o mesmo critério escrito**. O critério é um prompt
+versionado, e por isso o resultado é comparável entre analistas e ao longo do tempo.
+
+Os temas oficiais da Câmara (`/proposicoes/{id}/temas`) não resolvem essa dor:
+
+- a lista oficial é administrativa (32 temas, sem "tributação", "IA" ou "saneamento" separados);
+- em 26% das proposições, a Câmara dá a mesma relevância a todos os temas, sem apontar um principal;
+- as proposições mais recentes podem ainda não ter tema oficial.
+
+Para cada proposição, a IA entrega:
+
+- **um tema principal**, escolhido por regras de desempate explícitas;
+- **até 2 temas secundários**;
+- **um resumo de uma frase** em linguagem simples;
+- **um grau de confiança**.
+
+### Como funciona
+
+```
+silver.proposicoes (PL, PLP, MPV, PEC)
+   └─> o que ainda não foi classificado na versão atual do prompt (ou cuja ementa mudou)
+         └─> lotes de 20 → Gemini (prompt + JSON obrigatório) → validação → nova tentativa se inválida
+               └─> silver.proposicoes_classificacao_ia      (resultado, tokens e custo por proposição)
+                   controle.execucoes_ia                    (chamadas, tokens e custo por execução)
+```
+
+- **Entrada:** tipo e ementa. A ementa está preenchida em 100% das linhas e tem cerca de 250
+  caracteres. As palavras-chave (`keywords`) não entram, porque não estão na silver e quase só
+  existem para PLs.
+- **Só PL, PLP, MPV e PEC.** REQ (requerimentos) e SLD (sugestões ao orçamento) ficam de fora.
+  **Próxima etapa:** eles podem herdar o tema da proposição a que se referem. A ementa deles
+  costuma citar o projeto, e a votação liga o requerimento ao projeto.
+- **Rodar de novo não gasta nada.** A chave da tabela é `(id_proposicao, versao_prompt, modelo)`,
+  e só é enviado à IA o que não tem linha nessa versão. A ementa também é guardada como uma
+  "impressão digital" (`hash_ementa`): se a Câmara corrigir o texto, a proposição é reclassificada.
+- **Trocar o prompt:** crie `prompts/classificacao_v2.md` e mude `VERSAO_PROMPT` em `config.py`.
+  A v1 continua no banco e a v2 entra ao lado, o que permite comparar as duas.
+- **Validação:** a API obriga a IA a responder JSON com os códigos permitidos (saída
+  estruturada), e o código confere tudo de novo (tema válido, até 2 secundários, sem repetir o
+  principal, resumo de até 200 caracteres, confiança `alta`/`media`/`baixa`).
+  - O que vier inválido ou faltando é **tentado de novo uma vez**, sozinho.
+  - Se continuar inválido, o erro vai para o log e a proposição é tentada na próxima execução.
+- **Progresso salvo a cada lote:** se a execução parar no meio, a próxima continua de onde parou.
+
+### Temas (16 + "Outros")
+
+| Código | Tema |
+|---|---|
+| `tributacao` | Tributação |
+| `orcamento_contas_publicas` | Orçamento e contas públicas |
+| `economia_negocios` | Economia, negócios e consumidor |
+| `trabalho_previdencia` | Trabalho e previdência |
+| `saude` | Saúde |
+| `educacao_cultura_esporte` | Educação, cultura e esporte |
+| `seguranca_justica_criminal` | Segurança pública e justiça criminal |
+| `direitos_assistencia_social` | Direitos humanos e assistência social |
+| `meio_ambiente_clima` | Meio ambiente e clima |
+| `agropecuaria` | Agropecuária e agronegócio |
+| `energia_mineracao` | Energia e mineração |
+| `saneamento` | Saneamento |
+| `transporte_cidades` | Transporte e cidades |
+| `tecnologia_ia_comunicacoes` | Tecnologia, IA e comunicações |
+| `estado_politica_instituicoes` | Estado, política e instituições |
+| `homenagens_datas` | Homenagens e datas comemorativas |
+| `outros` | Outros (só quando nada serve; confiança baixa) |
+
+As regras de uso estão no prompt, [prompts/classificacao_v1.md](prompts/classificacao_v1.md):
+
+- **Tema principal:** a área onde a proposição produz efeito, e não a lei que ela altera.
+- **Temas secundários:** de 0 a 2, só quando há efeito real naquela área.
+- **Desempates explícitos para cada par que se sobrepõe.** Por exemplo, mexer em imposto é
+  `tributacao` mesmo quando beneficia um setor; água, esgoto e lixo urbano são sempre
+  `saneamento`; e a tecnologia só é o tema principal quando o objeto é a própria tecnologia.
+
+A lista fica num único lugar ([src/temas.py](src/temas.py)) e um teste confere que o prompt traz
+exatamente os mesmos códigos. O mesmo arquivo guarda a correspondência entre os 32 temas oficiais
+da Câmara e os nossos.
+
+### Modelo e parâmetros
+
+- **Gemini `gemini-3.5-flash-lite`** (o Flash-Lite estável mais recente), pelo **free tier** do
+  Google AI Studio. A biblioteca é a `google-genai`.
+- **Temperatura 0:** reduz a variação entre execuções.
+- **Raciocínio `minimal`:** a ementa é curta e pensar mais só gastaria tokens.
+- **Saída JSON obrigatória.**
+- **20 proposições por chamada.** O free tier limita **chamadas** por minuto e por dia, e assim as
+  instruções (cerca de 2.300 tokens) vão uma vez a cada 20 proposições, e não uma vez por
+  proposição.
+- **Limites do free tier:** o Google não publica os números na documentação; eles aparecem no
+  AI Studio. Os valores usados estão no [config.py](src/config.py) (10 chamadas por minuto e 500
+  por dia, conservadores).
+  - Entre uma chamada e outra o código faz uma pausa.
+  - Se o Google responder "limite por minuto", ele espera o tempo pedido e tenta de novo.
+  - Se a **cota diária** acabar, ele para (status `limite_diario`) e continua na próxima
+    execução. A cota zera à meia-noite do horário do Pacífico.
+- **Privacidade:** no free tier, o Google pode usar o conteúdo enviado para melhorar os produtos
+  dele. Aqui só vão ementas, que são dados públicos.
+
+### Custo medido
+
+**O custo real é US$ 0 (free tier).** Para o pitch, o código registra os tokens de cada chamada e
+calcula **quanto custaria no plano pago**. Os preços usados:
+
+| Modelo | Entrada (por 1 milhão de tokens) | Saída (por 1 milhão de tokens, inclui o raciocínio) | Consultado em |
+|---|---|---|---|
+| `gemini-3.5-flash-lite` (plano pago, Standard) | **US$ 0,30** | **US$ 2,50** | **01/12/2026**, em aistudio.google.com/docs/pricing |
+
+Resultado da classificação completa (01/12/2026):
+
+| | Valor |
+|---|---|
+| Proposições classificadas | **3.301** (100% das PL, PLP, MPV e PEC da silver) |
+| Chamadas ao Gemini | 169, incluindo o teste e 3 novas tentativas |
+| Tokens | 686.925 de entrada e 262.741 de saída |
+| Custo real | **US$ 0** |
+| Custo equivalente no plano pago | **US$ 0,86** no total, cerca de **US$ 0,00026 por proposição** |
+| Rotina diária, estimativa por mês | cerca de 550 proposições novas, **US$ 0,15** no plano pago e 28 chamadas (cabe folgado no free tier) |
+
+Os totais ficam em `controle.execucoes_ia` (uma linha por execução) e o rateio por proposição em
+`silver.proposicoes_classificacao_ia`. O resumo atualizado sai em
+`reports/classificacao_resumo_v1.md`.
+
+### Resultado e concordância com a Câmara
+
+| Tema principal | Proposições | % |
+|---|---|---|
+| Segurança pública e justiça criminal | 398 | 12,1% |
+| Saúde | 356 | 10,8% |
+| Educação, cultura e esporte | 312 | 9,5% |
+| Direitos humanos e assistência social | 306 | 9,3% |
+| Economia, negócios e consumidor | 304 | 9,2% |
+| Estado, política e instituições | 296 | 9,0% |
+| Trabalho e previdência | 240 | 7,3% |
+| Transporte e cidades | 208 | 6,3% |
+| Tecnologia, IA e comunicações | 180 | 5,5% |
+| Homenagens e datas comemorativas | 141 | 4,3% |
+| Tributação | 140 | 4,2% |
+| Meio ambiente e clima | 140 | 4,2% |
+| Orçamento e contas públicas | 93 | 2,8% |
+| Agropecuária e agronegócio | 92 | 2,8% |
+| Energia e mineração | 56 | 1,7% |
+| Saneamento | 38 | 1,2% |
+| Outros | 1 | 0,0% |
+
+Duas medidas de concordância, calculadas sobre as 3.258 proposições que têm tema oficial:
+
+- **Ampla (métrica principal): 92,4%** (3.012 de 3.258). O tema principal da IA está entre os
+  temas oficiais da proposição, já traduzidos para a nossa lista.
+- **Estrita: 69,2%** (1.671 de 2.416). O tema principal da IA é **o tema oficial mais relevante**.
+  - **Quando ela se aplica:** a Câmara numera a relevância dos temas (0 = mais relevante, depois
+    1, 2...), mas em **26%** das proposições (842) põe todos os temas empatados em 0. Com empate
+    não existe "o mais relevante", então a estrita só é medida nas outras 2.416.
+  - **Correção do piloto:** no piloto, 4 das 5 proposições tinham empate, e isso dava a impressão
+    de que quase sempre seria assim. Na base completa, a maioria tem um tema mais relevante.
+  - **Por que fica abaixo da ampla:** a Câmara costuma pôr em primeiro lugar a área
+    administrativa ("Administração Pública") ou a da lei alterada. A nossa regra escolhe a área
+    do efeito. Por exemplo, "proíbe o abate de pintinhos machos" é **Meio ambiente** (proteção
+    animal) para a IA e **Agricultura** para a Câmara.
+
+Outras observações:
+
+- **Onde a IA mais discorda (concordância ampla):** saneamento (78%), economia (79%) e
+  tecnologia (81%). Esses temas não existem separados na lista oficial e dependem da tabela de
+  correspondência.
+- **Confiança:** 98% das classificações vieram com confiança `alta`.
+  - Ela ajuda a separar os casos: a concordância ampla é de 93% nas de confiança alta e de 76%
+    nas de confiança média.
+  - Mesmo assim, ela é otimista. Vale revisar por amostragem antes de usá-la como filtro.
+
+### Como rodar
+
+```powershell
+python -m src.classificacao --piloto 2630724 2637474   # testa poucas, compara com a Câmara, NÃO grava
+python -m src.classificacao --temas-oficiais          # busca os temas oficiais que faltam (1ª vez: ~20 min)
+python -m src.classificacao                           # classifica o que falta + resumo (1ª vez: ~50 min)
+python -m src.classificacao --resumo                  # só o resumo (por tema, concordância, custo)
+python -m src.classificacao --limite 40               # no máximo 40 proposições (teste)
+python -m src.classificacao --schema-teste            # nos schemas de ensaio
+```
+
+- **Na rotina diária** (`python -m src.extracao --incremental`), a Camada de IA roda **no fim**,
+  só para as proposições novas e só **depois** da carga confirmada. Se a IA falhar, fica só um
+  aviso no log: a carga de dados não é desfeita.
+- **Chave da API:** `GEMINI_API_KEY` no `.env` (modelo em `.env.example`).
+- **No GitHub Actions:** cadastre o Secret **`GEMINI_API_KEY`** em **Settings → Secrets and
+  variables → Actions → New repository secret**, com a mesma chave do `.env`. Sem ele, a
+  classificação é pulada com um aviso e a rotina roda normalmente.
 
 ## Decisões de tratamento aprovadas (A a F)
 
@@ -260,4 +464,6 @@ Vieram da análise da amostra (`reports/relatorio_qualidade.md`) e foram aprovad
 - **Nada é apagado por falta de correspondência**: viram colunas verdadeiro/falso; quem analisa decide.
 - **Funções pequenas + testes**: cada regra de limpeza é uma função com teste em `tests/`.
 - **Mesmas verificações antes e depois** (`src/verificacoes.py`): a conferência usa a mesma régua da análise.
+- **IA com critério fixo e custo medido**: prompt versionado, lista de temas única, JSON validado
+  e tokens registrados em cada chamada (ver [Camada de IA](#camada-de-ia)).
 - Detalhes de cada problema e tratamento: `reports/relatorio_qualidade.md`.
