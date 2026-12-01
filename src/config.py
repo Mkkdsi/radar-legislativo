@@ -70,6 +70,8 @@ VARIAVEL_BANCO = "DATABASE_URL"
 SCHEMA_BANCO = "silver"
 # Schema da tabela de controle das execuções (separado dos dados)
 SCHEMA_CONTROLE = "controle"
+# Schema da camada gold (modelo estrela, montado a partir da silver)
+SCHEMA_GOLD = "gold"
 # Ensaio: com --schema-teste tudo vai para silver_teste / controle_teste,
 # sem tocar nas tabelas de verdade
 SUFIXO_SCHEMA_TESTE = "_teste"
@@ -78,7 +80,8 @@ SUFIXO_SCHEMA_TESTE = "_teste"
 def schemas(teste=False):
     """Nomes dos schemas usados: os de verdade ou os de ensaio (--schema-teste)."""
     sufixo = SUFIXO_SCHEMA_TESTE if teste else ""
-    return {"silver": SCHEMA_BANCO + sufixo, "controle": SCHEMA_CONTROLE + sufixo}
+    return {"silver": SCHEMA_BANCO + sufixo, "controle": SCHEMA_CONTROLE + sufixo,
+            "gold": SCHEMA_GOLD + sufixo}
 
 
 # Tabelas da silver (na ordem de carga) e a chave primária de cada uma.

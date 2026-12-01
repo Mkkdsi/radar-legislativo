@@ -47,9 +47,10 @@ def test_colunas_de_carga_com_fuso_e_sem_duplicar():
 
 
 def test_schemas_de_teste_nunca_sao_os_de_verdade():
-    assert config.schemas() == {"silver": "silver", "controle": "controle"}
+    assert config.schemas() == {"silver": "silver", "controle": "controle", "gold": "gold"}
     assert config.schemas(teste=True) == {"silver": "silver_teste",
-                                          "controle": "controle_teste"}
+                                          "controle": "controle_teste",
+                                          "gold": "gold_teste"}
 
 
 def test_mascarar_esconde_senha_pura_e_codificada():

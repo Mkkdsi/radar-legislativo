@@ -232,21 +232,62 @@ def consolidar_bronze(pasta, periodo, log, destino=None):
 # PASSO EXTRA: proposições referenciadas pelas votações
 # =============================================================================
 
+def id_proposicao_da_votacao(votacao):
+    """Id (texto) da proposição em que a votação aconteceu, ou None.
+
+    1º) `uriProposicaoObjeto`: o id é o número no fim da URI. A API só preenche
+        esse campo em cerca de 30% das votações.
+    2º) Se vier vazio, o próprio id da votação: "2655570-39" = votação nº 39 da
+        proposição 2655570. Conferido na base: sempre que a URI existe, o número
+        antes do traço é igual ao id dela.
+    """
+    uri = votacao.get("uriProposicaoObjeto")
+    if uri:
+        return uri.rstrip("/").split("/")[-1]
+    partes = str(votacao.get("id") or "").split("-")
+    if len(partes) == 2 and partes[0].isdigit() and partes[1].isdigit():
+        return partes[0]
+    return None
+
+
 def ids_proposicoes_referenciadas(votacoes, proposicoes):
     """Ids de proposições votadas no período que NÃO estão na base de proposições.
 
-    Cada votação aponta para a proposição votada em `uriProposicaoObjeto`
-    (o id é o número no fim da URI). Devolve os ids sem repetir, como texto.
+    Devolve os ids sem repetir, como texto (ver id_proposicao_da_votacao).
     """
     ids_base = {str(p["id"]) for p in proposicoes}
     ids = []
     for votacao in votacoes:
-        uri = votacao.get("uriProposicaoObjeto")
-        if uri:
-            id_prop = uri.rstrip("/").split("/")[-1]
-            if id_prop not in ids_base:
-                ids.append(id_prop)
+        id_prop = id_proposicao_da_votacao(votacao)
+        if id_prop and id_prop not in ids_base:
+            ids.append(id_prop)
     return list(dict.fromkeys(ids))
+
+
+def buscar_proposicoes_por_id(ids, progresso, log):
+    """Busca cada id em /proposicoes/{id}, gravando linha a linha em `progresso` (.jsonl).
+
+    Continua de onde parou: ids que já estão no arquivo de progresso não são buscados
+    de novo. Um 404 fica registrado (dados = None) e não interrompe a busca.
+    """
+    feitas = {linha["id"] for linha in ler_jsonl(progresso)}
+    faltam = [i for i in ids if i not in feitas]
+    log.info("[extra] Proposições a buscar: %d no total, %d já buscadas, %d faltando.",
+             len(ids), len(feitas & set(ids)), len(faltam))
+    inicio = time.time()
+    for n, id_prop in enumerate(faltam, start=1):
+        try:
+            resposta = buscar_json(f"{config.URL_BASE}/proposicoes/{id_prop}", logger=log)
+            linha = {"id": id_prop, "dados": resposta.get("dados")}
+        except requests.HTTPError as erro:
+            if erro.response is None or erro.response.status_code != 404:
+                raise
+            log.warning("[extra] Proposição %s: API respondeu 404. Registrado.", id_prop)
+            linha = {"id": id_prop, "dados": None, "erro_http": 404}
+        acrescentar_linha_jsonl(linha, progresso)
+        if n % 100 == 0 or n == len(faltam):
+            restante_min = (time.time() - inicio) / n * (len(faltam) - n) / 60
+            log.info("[extra] %d/%d buscadas (~%.0f min restantes).", n, len(faltam), restante_min)
 
 
 def extrair_proposicoes_referenciadas(dias, log, pasta=None, ids_ja_na_base=()):
@@ -271,25 +312,7 @@ def extrair_proposicoes_referenciadas(dias, log, pasta=None, ids_ja_na_base=()):
     ids = [i for i in ids_proposicoes_referenciadas(votacoes, proposicoes) if i not in ja_na_base]
 
     progresso = pasta / f"_em_andamento_referenciadas_{sufixo}.jsonl"
-    feitas = {linha["id"] for linha in ler_jsonl(progresso)}
-    faltam = [i for i in ids if i not in feitas]
-    log.info("[extra] Proposições referenciadas por votações: %d no total, %d já buscadas, "
-             "%d faltando.", len(ids), len(feitas), len(faltam))
-
-    inicio = time.time()
-    for n, id_prop in enumerate(faltam, start=1):
-        try:
-            resposta = buscar_json(f"{config.URL_BASE}/proposicoes/{id_prop}", logger=log)
-            linha = {"id": id_prop, "dados": resposta.get("dados")}
-        except requests.HTTPError as erro:
-            if erro.response is None or erro.response.status_code != 404:
-                raise
-            log.warning("[extra] Proposição %s: API respondeu 404. Registrado.", id_prop)
-            linha = {"id": id_prop, "dados": None, "erro_http": 404}
-        acrescentar_linha_jsonl(linha, progresso)
-        if n % 100 == 0 or n == len(faltam):
-            restante_min = (time.time() - inicio) / n * (len(faltam) - n) / 60
-            log.info("[extra] %d/%d buscadas (~%.0f min restantes).", n, len(faltam), restante_min)
+    buscar_proposicoes_por_id(ids, progresso, log)
 
     resultado = ler_jsonl(progresso)
     salvar_json(resultado, pasta / f"proposicoes_referenciadas_{sufixo}.json")
@@ -463,6 +486,84 @@ def rodar_rotina(simular, schema_teste, log):
         log.warning("Camada de IA não rodou: %s",
                     mascarar(f"{type(erro).__name__}: {erro}", url)[:500])
 
+    # Camada gold: por último, para já incluir os temas novos da IA. É recriada numa
+    # transação "tudo ou nada": se falhar, vira aviso, a carga continua valendo e a
+    # gold do dia anterior continua de pé.
+    try:
+        from src.gold import construir_gold
+        construir_gold(engine, nomes, log)
+    except Exception as erro:  # a gold nunca derruba a rotina
+        log.warning("Camada gold não foi atualizada (a carga está mantida e a gold anterior "
+                    "continua valendo): %s",
+                    mascarar(f"{type(erro).__name__}: {erro}", url)[:500])
+
+
+# =============================================================================
+# COMPLEMENTO: proposições votadas que ainda faltam no banco (rodar uma vez)
+# =============================================================================
+
+def sql_ids_proposicoes_faltando(silver):
+    """Proposições citadas pelas votações do banco (campo da API ou número do id da
+    votação) que NÃO estão em silver.proposicoes. Mesma regra de id_proposicao_da_votacao."""
+    return (f"SELECT DISTINCT x.id_prop FROM ("
+            f"  SELECT COALESCE(id_proposicao::text, "
+            f"         CASE WHEN id ~ '^[0-9]+-[0-9]+$' THEN split_part(id, '-', 1) END) AS id_prop"
+            f"  FROM {silver}.votacoes) x "
+            f"WHERE x.id_prop IS NOT NULL AND NOT EXISTS "
+            f"  (SELECT 1 FROM {silver}.proposicoes p WHERE p.id::text = x.id_prop) "
+            f"ORDER BY 1")
+
+
+def complementar_proposicoes(schema_teste, log):
+    """Busca na API as proposições votadas que faltam no banco e faz o upsert na silver.
+
+    Para que serve: até 01/12/2026 a extração só reconhecia a proposição pela URI
+    (preenchida em ~30% das votações). Este comando completa o passado, uma vez.
+    Daqui para a frente, a rotina diária já reconhece pelo id da votação.
+    Bronze: data/bronze/complemento/<data>_proposicoes_votadas/ (e cópia no Storage).
+    Pode rodar de novo: continua de onde parou e, se nada faltar, não busca nada.
+    """
+    import pandas as pd
+    from src import carga, storage
+    from src.tratamento import tratar_proposicoes
+
+    nomes = config.schemas(teste=schema_teste)
+    try:
+        url = ler_url_banco()
+    except ErroConfiguracao as erro:
+        log.error("Configuração: %s", erro)
+        sys.exit(1)
+    engine = criar_engine(url)
+    try:
+        with engine.connect() as conexao:
+            ids = list(conexao.execute(text(sql_ids_proposicoes_faltando(nomes["silver"])))
+                       .scalars())
+        log.info("Proposições votadas que faltam em %s.proposicoes: %d", nomes["silver"], len(ids))
+        destino = (config.PASTA_BRONZE / "complemento"
+                   / f"{date.today().isoformat()}_proposicoes_votadas")
+        destino.mkdir(parents=True, exist_ok=True)
+        progresso = destino / "_em_andamento.jsonl"
+        buscar_proposicoes_por_id(ids, progresso, log)
+        resultado = ler_jsonl(progresso)
+        if not resultado:
+            log.info("Nada a complementar.")
+            return
+        salvar_json(resultado, destino / "proposicoes_referenciadas.json")
+        storage.enviar_bronze(destino, log)
+
+        dados = [r["dados"] for r in resultado if r.get("dados")]
+        log.info("Recuperadas: %d | sem correspondência (404): %d",
+                 len(dados), len(resultado) - len(dados))
+        proposicoes, _ = tratar_proposicoes(pd.DataFrame(), pd.DataFrame(dados), log)
+        carga.carregar_silver(engine, nomes["silver"], {"proposicoes": proposicoes}, log)
+        progresso.unlink(missing_ok=True)  # só depois da carga confirmada
+        log.info("Complemento concluído. Próximos passos: python -m src.classificacao "
+                 "(tema pela IA) e python -m src.gold.")
+    except Exception as erro:
+        log.error("Falhou: %s", mascarar(f"{type(erro).__name__}: {erro}", url))
+        log.error("Diagnóstico: %s", diagnosticar(erro))
+        sys.exit(1)
+
 
 # =============================================================================
 # PROGRAMA PRINCIPAL
@@ -482,6 +583,9 @@ def ler_argumentos():
                              f"(- {config.MARGEM_DIAS} dias), trata e faz o upsert no Supabase")
     parser.add_argument("--simular", action="store_true",
                         help="mostra a janela e o que a rotina buscaria, sem buscar nem gravar")
+    parser.add_argument("--complementar-proposicoes", action="store_true",
+                        help="busca as proposições votadas que faltam no banco "
+                             "(rodar uma vez) e faz o upsert na silver")
     parser.add_argument("--schema-teste", action="store_true",
                         help="rotina nos schemas de ensaio (silver_teste / controle_teste)")
     return parser.parse_args()
@@ -489,6 +593,10 @@ def ler_argumentos():
 
 def main():
     args = ler_argumentos()
+    if args.complementar_proposicoes:
+        log = configurar_log("complemento_proposicoes")
+        complementar_proposicoes(schema_teste=args.schema_teste, log=log)
+        return
     if args.incremental or args.simular:
         log = configurar_log("rotina_diaria" if args.incremental else "rotina_simulacao")
         rodar_rotina(simular=args.simular and not args.incremental,

@@ -14,8 +14,8 @@ Montar um pipeline de dados reproduzível que:
 4. **carrega** as tabelas num banco PostgreSQL (Supabase), para análises e dashboards;
 5. **classifica** cada proposição por tema com IA (Gemini), sempre com a mesma lista de temas e o
    mesmo critério, medindo tokens e custo (ver [Camada de IA](#camada-de-ia));
-6. (próxima etapa) organiza tudo num **modelo estrela** (camada gold) para responder perguntas
-   como *"como cada partido votou nas proposições de um período?"*.
+6. organiza tudo num **modelo estrela** (camada gold) para responder perguntas como
+   *"como cada partido votou nas proposições de um período?"* (ver [Camada gold](#camada-gold)).
 
 ## Arquitetura medalhão (bronze → silver → gold)
 
@@ -25,9 +25,10 @@ Os dados passam por "camadas", cada uma mais refinada que a anterior:
 |---|---|---|
 | **bronze** | dados crus, exatamente como a API devolveu (JSON) | **nunca alterar**. Se o tratamento der errado, refazemos a partir daqui sem chamar a API de novo |
 | **silver** | dados limpos e padronizados (Parquet + CSV) | uma tabela por entidade, colunas padronizadas, tipos corretos |
-| **gold** | modelo estrela (fatos e dimensões) para análise/dashboards | **em proposta**: ver `reports/proposta_gold.md` |
+| **gold** | modelo estrela (fatos e dimensões) para análise/dashboards | recriada a partir da silver a cada rotina, só com SQL no banco (ver [Camada gold](#camada-gold)) |
 
-No Supabase, cada camada fica num **schema** próprio (`silver` agora, `gold` em seguida).
+No Supabase, cada camada fica num **schema** próprio: `silver`, `gold` e `controle` (execuções).
+A bronze fica no Supabase Storage (bucket `bronze`).
 
 ## Estrutura do projeto
 
@@ -36,7 +37,7 @@ radar_legislativo/
 ├── data/
 │   ├── bronze/            dados brutos da API (um JSON por tabela + _manifesto com período e contagens)
 │   ├── silver/            dados limpos (Parquet para análise, CSV para abrir no Excel)
-│   └── gold/              tabelas analíticas (próximas etapas)
+│   └── gold/              (vazia: a gold fica só no banco, schema "gold")
 ├── src/                   todo o código do pipeline
 │   ├── config.py          período, URL da API, caminhos (nada fixo espalhado no código)
 │   ├── utils.py           funções reaproveitadas: log, requisições, paginação, janelas, arquivos
@@ -50,16 +51,18 @@ radar_legislativo/
 │   ├── carga.py           silver → Supabase (PostgreSQL), lendo a connection string do .env
 │   ├── temas.py           CAMADA DE IA: lista de temas e correspondência com os temas da Câmara
 │   ├── classificacao.py   CAMADA DE IA: prompt, chamada ao Gemini, validação do JSON, custo, piloto
-│   └── classificacao_banco.py  CAMADA DE IA: o que classificar, lotes, cota diária, resumo
+│   ├── classificacao_banco.py  CAMADA DE IA: o que classificar, lotes, cota diária, resumo
+│   ├── gold.py            CAMADA GOLD: recria o modelo estrela numa transação e confere os números
+│   └── relatorio_gold.py  CAMADA GOLD: responde às perguntas com os dados atuais → reports/
 ├── prompts/               prompts versionados da IA (classificacao_v1.md)
-├── sql/                   scripts SQL (tabela de controle e tabelas da Camada de IA)
+├── sql/                   scripts SQL (controle, tabelas da Camada de IA e a gold: gold.sql)
 ├── .github/workflows/     rotina diária no GitHub Actions (rotina_diaria.yml)
 ├── n8n/                   fluxo do n8n que dispara a rotina (sem token: ele fica no n8n)
 ├── certs/                 certificado PÚBLICO do Supabase (prod-ca-2021.crt), para a conexão segura
-├── reports/               relatórios de qualidade, resumo do tratamento e proposta da gold
+├── reports/               relatórios de qualidade, tratamento, IA e respostas da gold
 ├── logs/                  um arquivo .log por execução de cada etapa
 ├── notebooks/             exploração livre (Jupyter), fora do pipeline oficial
-├── tests/                 testes automáticos (tratamento, carga, controle, storage e Camada de IA)
+├── tests/                 testes automáticos (tratamento, carga, controle, storage, IA e gold)
 ├── .env                   connection string do banco e chaves (SECRETO, fora do Git)
 ├── .env.example           modelo do .env, sem senha (vai para o Git)
 ├── requirements.txt       bibliotecas e versões exatas
@@ -108,6 +111,8 @@ python -m src.extracao            # completo: últimos 180 dias (~35 min)
 - Saída: `data/bronze/<tabela>_<data da extração>_<N>d.json` + `_manifesto_...json`.
 - No fim, busca em `/proposicoes/{id}` as proposições **votadas** no período que não vieram
   pelo filtro de data (ex.: requerimentos, PLs antigos) → `proposicoes_referenciadas_...json`.
+  A proposição de uma votação vem do campo `uriProposicaoObjeto` ou, quando ele está vazio,
+  do **começo do id da votação** (`2655570-39` → proposição `2655570`; ver [Camada gold](#camada-gold)).
   Para rodar só esse passo sobre uma extração já feita: `python -m src.extracao --referenciadas`.
 - Votações ou proposições que a API lista mas responde **404** são registradas (não travam a extração).
 
@@ -217,6 +222,8 @@ python -m src.extracao --incremental --schema-teste   # ensaio em silver_teste /
 6. Só depois do `sucesso`: **Camada de IA**. Busca os temas oficiais e classifica as proposições
    novas (ver [Camada de IA](#camada-de-ia)). Se a IA falhar ou a cota do dia acabar, fica só um
    aviso no log: a carga de dados **não é desfeita**, e o que faltou é classificado no dia seguinte.
+7. Por último: **Camada gold**. Recria o modelo estrela com os dados do dia (ver
+   [Camada gold](#camada-gold)). Se falhar, fica só um aviso no log e a gold anterior continua valendo.
 
 A bronze de cada execução fica em `data/bronze/incremental/<data>_execucao_<id>/`. Se o `.env` tiver
 `SUPABASE_URL` e `SUPABASE_SECRET_KEY`, ela também é copiada para o bucket privado `bronze` do
@@ -226,7 +233,7 @@ Supabase Storage, **antes** do upsert. Se essa cópia falhar, a execução vira 
 
 ```
 n8n (no seu PC, 6h de Brasília) --chama a API do GitHub--> GitHub Actions
-    --> python -m src.extracao --incremental --> Supabase (silver + controle + Storage)
+    --> python -m src.extracao --incremental --> Supabase (Storage + silver + controle + IA + gold)
 ```
 
 - `.github/workflows/rotina_diaria.yml`: instala o Python e as bibliotecas, roda os testes e, se
@@ -263,7 +270,7 @@ versionado, e por isso o resultado é comparável entre analistas e ao longo do 
 Os temas oficiais da Câmara (`/proposicoes/{id}/temas`) não resolvem essa dor:
 
 - a lista oficial é administrativa (32 temas, sem "tributação", "IA" ou "saneamento" separados);
-- em 26% das proposições, a Câmara dá a mesma relevância a todos os temas, sem apontar um principal;
+- em 40% das proposições, a Câmara dá a mesma relevância a todos os temas, sem apontar um principal;
 - as proposições mais recentes podem ainda não ter tema oficial.
 
 Para cada proposição, a IA entrega:
@@ -364,15 +371,16 @@ calcula **quanto custaria no plano pago**. Os preços usados:
 |---|---|---|---|
 | `gemini-3.5-flash-lite` (plano pago, Standard) | **US$ 0,30** | **US$ 2,50** | **01/12/2026**, em aistudio.google.com/docs/pricing |
 
-Resultado da classificação completa (01/12/2026):
+Resultado da classificação completa (01/12/2026), incluindo as proposições votadas trazidas pelo
+complemento da [Camada gold](#camada-gold):
 
 | | Valor |
 |---|---|
-| Proposições classificadas | **3.301** (100% das PL, PLP, MPV e PEC da silver) |
-| Chamadas ao Gemini | 169, incluindo o teste e 3 novas tentativas |
-| Tokens | 686.925 de entrada e 262.741 de saída |
+| Proposições classificadas | **4.476** (100% das PL, PLP, MPV e PEC da silver) |
+| Chamadas ao Gemini | 229, em 3 execuções, incluindo o teste e as novas tentativas |
+| Tokens | 919.716 de entrada e 355.841 de saída |
 | Custo real | **US$ 0** |
-| Custo equivalente no plano pago | **US$ 0,86** no total, cerca de **US$ 0,00026 por proposição** |
+| Custo equivalente no plano pago | **US$ 1,16** no total, cerca de **US$ 0,00026 por proposição** |
 | Rotina diária, estimativa por mês | cerca de 550 proposições novas, **US$ 0,15** no plano pago e 28 chamadas (cabe folgado no free tier) |
 
 Os totais ficam em `controle.execucoes_ia` (uma linha por execução) e o rateio por proposição em
@@ -383,32 +391,33 @@ Os totais ficam em `controle.execucoes_ia` (uma linha por execução) e o rateio
 
 | Tema principal | Proposições | % |
 |---|---|---|
-| Segurança pública e justiça criminal | 398 | 12,1% |
-| Saúde | 356 | 10,8% |
-| Educação, cultura e esporte | 312 | 9,5% |
-| Direitos humanos e assistência social | 306 | 9,3% |
-| Economia, negócios e consumidor | 304 | 9,2% |
-| Estado, política e instituições | 296 | 9,0% |
-| Trabalho e previdência | 240 | 7,3% |
-| Transporte e cidades | 208 | 6,3% |
-| Tecnologia, IA e comunicações | 180 | 5,5% |
-| Homenagens e datas comemorativas | 141 | 4,3% |
-| Tributação | 140 | 4,2% |
-| Meio ambiente e clima | 140 | 4,2% |
-| Orçamento e contas públicas | 93 | 2,8% |
-| Agropecuária e agronegócio | 92 | 2,8% |
-| Energia e mineração | 56 | 1,7% |
-| Saneamento | 38 | 1,2% |
+| Segurança pública e justiça criminal | 553 | 12,4% |
+| Educação, cultura e esporte | 475 | 10,6% |
+| Saúde | 464 | 10,4% |
+| Direitos humanos e assistência social | 424 | 9,5% |
+| Economia, negócios e consumidor | 369 | 8,2% |
+| Estado, política e instituições | 368 | 8,2% |
+| Trabalho e previdência | 312 | 7,0% |
+| Transporte e cidades | 298 | 6,7% |
+| Homenagens e datas comemorativas | 285 | 6,4% |
+| Tecnologia, IA e comunicações | 212 | 4,7% |
+| Meio ambiente e clima | 181 | 4,0% |
+| Tributação | 175 | 3,9% |
+| Agropecuária e agronegócio | 123 | 2,7% |
+| Orçamento e contas públicas | 120 | 2,7% |
+| Energia e mineração | 71 | 1,6% |
+| Saneamento | 45 | 1,0% |
 | Outros | 1 | 0,0% |
 
-Duas medidas de concordância, calculadas sobre as 3.258 proposições que têm tema oficial:
+Duas medidas de concordância, calculadas sobre as 4.433 proposições que têm tema oficial:
 
-- **Ampla (métrica principal): 92,4%** (3.012 de 3.258). O tema principal da IA está entre os
+- **Ampla (métrica principal): 92,8%** (4.115 de 4.433). O tema principal da IA está entre os
   temas oficiais da proposição, já traduzidos para a nossa lista.
-- **Estrita: 69,2%** (1.671 de 2.416). O tema principal da IA é **o tema oficial mais relevante**.
+- **Estrita: 70,8%** (1.867 de 2.638). O tema principal da IA é **o tema oficial mais relevante**.
   - **Quando ela se aplica:** a Câmara numera a relevância dos temas (0 = mais relevante, depois
-    1, 2...), mas em **26%** das proposições (842) põe todos os temas empatados em 0. Com empate
-    não existe "o mais relevante", então a estrita só é medida nas outras 2.416.
+    1, 2...), mas em **40,5%** das proposições (1.795) põe todos os temas empatados em 0. Com
+    empate não existe "o mais relevante", então a estrita só é medida nas outras 2.638. As
+    proposições mais antigas, trazidas pelas votações, empatam mais.
   - **Correção do piloto:** no piloto, 4 das 5 proposições tinham empate, e isso dava a impressão
     de que quase sempre seria assim. Na base completa, a maioria tem um tema mais relevante.
   - **Por que fica abaixo da ampla:** a Câmara costuma pôr em primeiro lugar a área
@@ -418,12 +427,12 @@ Duas medidas de concordância, calculadas sobre as 3.258 proposições que têm 
 
 Outras observações:
 
-- **Onde a IA mais discorda (concordância ampla):** saneamento (78%), economia (79%) e
+- **Onde a IA mais discorda (concordância ampla, medida nas primeiras 3.301):** saneamento (78%), economia (79%) e
   tecnologia (81%). Esses temas não existem separados na lista oficial e dependem da tabela de
   correspondência.
 - **Confiança:** 98% das classificações vieram com confiança `alta`.
-  - Ela ajuda a separar os casos: a concordância ampla é de 93% nas de confiança alta e de 76%
-    nas de confiança média.
+  - Ela ajuda a separar os casos: nas primeiras 3.301, a concordância ampla foi de 93% nas de
+    confiança alta e de 76% nas de confiança média.
   - Mesmo assim, ela é otimista. Vale revisar por amostragem antes de usá-la como filtro.
 
 ### Como rodar
@@ -445,6 +454,136 @@ python -m src.classificacao --schema-teste            # nos schemas de ensaio
   variables → Actions → New repository secret**, com a mesma chave do `.env`. Sem ele, a
   classificação é pulada com um aviso e a rotina roda normalmente.
 
+## Camada gold
+
+### O que é
+
+Um **modelo estrela** no schema `gold` do Supabase. Ele separa **o que aconteceu** (os *fatos*:
+cada votação e cada voto) de **quem, o quê e quando** (as *dimensões*: deputado, partido,
+proposição e data). Assim, qualquer pergunta vira "pegue os fatos e filtre ou agrupe pelas
+dimensões", sem precisar conhecer as regras da silver. A proposta aprovada pelo squad está em
+[reports/proposta_gold.md](reports/proposta_gold.md).
+
+```
+                           ┌────────────────────┐
+                           │      dim_data      │
+                           │ PK sk_data         │
+                           └──┬──────────────┬──┘
+                              │              │
+┌────────────────────┐   ┌────┴──────────────┴──┐   ┌────────────────────┐
+│    dim_deputado    │   │      fato_voto       │   │    dim_partido     │
+│ PK sk_deputado     ├───┤ PK id_votacao +      ├───┤ PK sk_partido      │
+└────────────────────┘   │    sk_deputado       │   └────────────────────┘
+                         │ FK sk_deputado       │     (partido NO MOMENTO
+                         │ FK sk_partido        │      do voto)
+                         │ FK sk_data           │
+                         │ FK sk_proposicao ────┼──┐
+                         └──────────┬───────────┘  │
+                                    │ id_votacao   │
+                         ┌──────────┴───────────┐  │  ┌────────────────────┐
+                         │     fato_votacao     │  └──┤   dim_proposicao   │
+                         │ PK id_votacao        ├─────┤ PK sk_proposicao   │
+                         │ FK sk_data           │     │ + tema da IA       │
+                         │ FK sk_proposicao     │     └────────────────────┘
+                         └──────────────────────┘
+PK = chave primária (identifica a linha)   FK = chave estrangeira (aponta para uma dimensão)
+```
+
+| Tabela | 1 linha = | Linhas (01/12/2026) | Destaques |
+|---|---|---|---|
+| `fato_votacao` | votação | 4.280 | `aprovada`, `nominal`, totais `qtd_sim`, `qtd_nao`... e `ligacao_proposicao` |
+| `fato_voto` | deputado × votação | 16.180 | `sk_partido` = partido **no momento do voto**; medidas `voto_sim`, `voto_nao`... (0 ou 1, é só somar) |
+| `dim_proposicao` | proposição | 6.783 | `identificacao` (`PLP 299/2026`), ementa e o **tema da Camada de IA** (`tema_ia_nome`, `resumo_ia`, `confianca_ia`) |
+| `dim_deputado` | deputado | 648 | partido **atual** (para votos, use o do `fato_voto`) |
+| `dim_partido` | partido | 28 | partidos atuais, extintos (`ativo` = falso) e as linhas `0 = Sem partido` e `-1 = Não informado` |
+| `dim_data` | dia | 9.131 | `ano_mes`, `nome_mes`, `trimestre`, `dia_semana`, `fim_de_semana`... (`sk_data` = AAAAMMDD) |
+
+As chaves `sk_...` são números próprios do modelo e mudam a cada recarga. Para guardar uma
+referência fora do banco, use o id da API (`id_proposicao`, `id_deputado`), que não muda.
+
+### Como ela é montada
+
+- **Só SQL, dentro do banco** ([sql/gold.sql](sql/gold.sql)): lê o schema `silver` e grava no
+  `gold`. Nada sai do Supabase, e a silver nunca é alterada.
+- **Recriada inteira a cada execução, numa única transação** ([src/gold.py](src/gold.py)). Antes
+  de confirmar, o código faz **6 conferências**:
+  - votações e votos da gold = os da silver;
+  - proposições da gold = as da silver + 1 (a linha "Sem proposição");
+  - soma de `qtd_votos`, `qtd_sim` e `qtd_nao` do `fato_votacao` = as linhas do `fato_voto`.
+  Se qualquer uma não bater, **tudo é desfeito** e a gold anterior continua de pé: ninguém vê
+  uma gold pela metade.
+- **Tema da IA:** só entra a classificação da versão do prompt e do modelo atuais (`config.py`),
+  para não misturar critérios. Proposições sem classificação aparecem como "Não classificado".
+- **Na rotina diária**, a gold é o último passo (carga → IA → gold), e por isso já sai com os
+  temas do dia. Se ela falhar, fica só um aviso no log: a carga não é desfeita.
+
+### Ligação votação → proposição
+
+Para responder "como votaram **em quê**", cada votação precisa apontar para a sua proposição.
+O campo da API (`uriProposicaoObjeto`) vem vazio em 71% das votações. Mas o **id da votação
+começa pelo id da proposição**: `2655570-39` é a 39ª votação da proposição `2655570`.
+
+- Quando o campo da API existe, ele bate com o começo do id em **100%** dos casos (1.238 de 1.238).
+- A extração passou a usar essa regra para buscar as proposições votadas, e o comando
+  `python -m src.extracao --complementar-proposicoes` trouxe as que faltavam no banco
+  (**2.422**, a maioria REQ, PL e PDL). As PL, PLP, MPV e PEC entre elas foram classificadas pela IA.
+- **Resultado: 4.280 de 4.280 votações ligadas a uma proposição** (1.238 pela API e 3.042 pelo
+  id). A coluna `ligacao_proposicao` do `fato_votacao` diz de onde veio cada ligação.
+- Das **52 votações nominais**, **43 têm tema da IA**. As 9 restantes são de REQ e PDL, tipos que
+  a IA não classifica.
+
+### Perguntas que ela responde
+
+As respostas com os números atuais estão em
+**[reports/gold_respostas.md](reports/gold_respostas.md)**:
+
+1. **Como cada partido votou?** Na aprovação do PLP 299/2026 (23/11/2026), por exemplo, o PT
+   votou 64 a 0 a favor e o PL 86 a 7 contra.
+2. **Os partidos votam unidos?** PCdoB, PT e PSOL votam com a maioria do partido em 99% das
+   vezes, e o PODE em 81%. A tabela também lista os deputados que mais votaram contra o próprio
+   partido.
+3. **Quantas votações foram aprovadas, por mês e por tipo?** Mais de 95% das votações são
+   aprovadas, a maioria simbólica, em comissões. Novembro concentrou 1.862 votações.
+4. **Como cada partido votou em cada tema?** Esta pergunta cruza a gold com a Camada de IA:
+   por exemplo, em Saúde o PSD votou "sim" 95% das vezes e o PL 19%.
+
+Exemplo de consulta (pergunta 1, no SQL Editor do Supabase):
+
+```sql
+SELECT p.sigla, SUM(f.voto_sim) AS sim, SUM(f.voto_nao) AS nao
+FROM gold.fato_voto f
+JOIN gold.dim_partido    p  USING (sk_partido)
+JOIN gold.dim_proposicao pr USING (sk_proposicao)
+WHERE pr.identificacao = 'PLP 299/2026' AND f.id_votacao = '2655570-39'
+GROUP BY p.sigla
+ORDER BY COUNT(*) DESC;
+```
+
+### Limitações
+
+- **Poucas votações nominais:** 52 em 180 dias (2026 é ano eleitoral). As análises de voto
+  individual têm uma base pequena.
+- **Não votar não é faltar:** a API lista só quem votou. Calcular faltas exigiria extrair a lista
+  de presença.
+- **% de "sim" por tema é um indicador:** ela soma votações de emendas, destaques e do texto
+  principal. Votar "não" numa emenda pode ser apoiar o projeto. Confira votação por votação.
+- **Partido:** para analisar votos, use `fato_voto.sk_partido` (partido na data do voto), e não o
+  partido atual de `dim_deputado`. O histórico de filiação fica fora do modelo, porque a API não
+  informa as datas.
+- **466 votos de 1 votação vêm sem tipo:** filtre com `tipo_voto_indisponivel`.
+
+### Como rodar
+
+```powershell
+python -m src.gold                    # recria a gold (lê silver, grava gold) e confere
+python -m src.gold --schema-teste     # ensaio: lê a silver e grava em gold_teste
+python -m src.relatorio_gold          # atualiza reports/gold_respostas.md com os dados atuais
+python -m src.extracao --complementar-proposicoes   # busca as proposições votadas que faltam
+```
+
+Na rotina diária a gold é recriada sozinha. Os comandos acima servem para recriar à mão, para
+ensaiar ou para atualizar o relatório.
+
 ## Decisões de tratamento aprovadas (A a F)
 
 Vieram da análise da amostra (`reports/relatorio_qualidade.md`) e foram aprovadas antes do tratamento.
@@ -453,7 +592,7 @@ Vieram da análise da amostra (`reports/relatorio_qualidade.md`) e foram aprovad
 |---|---|---|
 | **A** | A API devolve 1 linha por deputado **para cada partido** pelo qual ele passou | Duas tabelas: `deputados` (1 por deputado, partido **atual** vindo de `uriPartido`) e `deputados_partidos_historico` (1 por deputado + partido). Nos votos vale o partido **no momento do voto** |
 | **B** | Siglas de partidos extintos (PSC, PROS, PTB, PATRIOTA) e `S.PART.` usado como sigla | Siglas mantidas, com a coluna `partido_na_tabela_partidos`; `S.PART.` vira nulo + `sem_partido` = verdadeiro |
-| **C** | Votações de proposições que não estão na base (requerimentos, PLs antigos) | Votações mantidas com `proposicao_na_base`; as proposições citadas são buscadas em `/proposicoes/{id}` e entram com `origem = referencia_votacao` (1.147 recuperadas, 0 sem correspondência) |
+| **C** | Votações de proposições que não estão na base (requerimentos, PLs antigos) | Votações mantidas com `proposicao_na_base`; as proposições citadas são buscadas em `/proposicoes/{id}` e entram com `origem = referencia_votacao` (1.147 recuperadas, 0 sem correspondência). Depois, a regra do id da votação trouxe mais 2.422 (ver [Camada gold](#camada-gold)) |
 | **D** | Votações que a API lista, mas cujo endereço responde 404 (33) | Mantidas, com `votos_indisponiveis` = verdadeiro. O mesmo padrão vale para os 466 votos que chegam sem tipo: `tipo_voto_indisponivel` |
 | **E** | `aprovacao` vem como 1/0 e virou decimal por causa de nulos | Booleano verdadeiro/falso; nulo quando ausente |
 | **F** | As datas vêm sem fuso horário | Mantidas sem fuso (horário de Brasília, como a API entrega) |
@@ -464,6 +603,9 @@ Vieram da análise da amostra (`reports/relatorio_qualidade.md`) e foram aprovad
 - **Nada é apagado por falta de correspondência**: viram colunas verdadeiro/falso; quem analisa decide.
 - **Funções pequenas + testes**: cada regra de limpeza é uma função com teste em `tests/`.
 - **Mesmas verificações antes e depois** (`src/verificacoes.py`): a conferência usa a mesma régua da análise.
+- **Gold recriada inteira, numa transação, com conferências**: ela é pequena (cerca de 37 mil
+  linhas), então recriar é mais simples e seguro do que atualizar aos pedaços. Se uma soma não
+  bater, nada muda.
 - **IA com critério fixo e custo medido**: prompt versionado, lista de temas única, JSON validado
   e tokens registrados em cada chamada (ver [Camada de IA](#camada-de-ia)).
 - Detalhes de cada problema e tratamento: `reports/relatorio_qualidade.md`.
