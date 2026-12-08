@@ -48,20 +48,23 @@ def valores_temas(temas=None):
     return ", ".join(f"({texto_sql(c)}, {texto_sql(n)})" for c, n in temas.items())
 
 
-def fonte_ia(silver, tem_tabela_ia, versao=None, modelo=None):
+def fonte_ia(silver, tem_tabela_ia, versao=None, modelo=None, tem_origem=True):
     """Subconsulta com o tema da IA de cada proposição.
 
     Usa só a versão do prompt e o modelo atuais (config.py), para nunca misturar
     classificações feitas com critérios diferentes. Se a tabela da IA não existir
     (ex.: schema de ensaio), devolve uma subconsulta vazia: a gold sai com todas
-    as proposições "Não classificado", em vez de quebrar.
+    as proposições "Não classificado", em vez de quebrar. Se a tabela ainda não tiver a
+    coluna origem_tema (criada pela Camada de IA), considera tudo 'ia'.
     """
     if not tem_tabela_ia:
         return ("(SELECT NULL::bigint AS id_proposicao, NULL::text AS tema_principal, "
-                "NULL::text AS resumo, NULL::text AS confianca WHERE false)")
+                "NULL::text AS resumo, NULL::text AS confianca, NULL::text AS origem_tema "
+                "WHERE false)")
     versao = versao or config.VERSAO_PROMPT
     modelo = modelo or config.MODELO_IA
-    return (f"(SELECT id_proposicao, tema_principal, resumo, confianca "
+    origem = "origem_tema" if tem_origem else "'ia'::text AS origem_tema"
+    return (f"(SELECT id_proposicao, tema_principal, resumo, confianca, {origem} "
             f"FROM {silver}.proposicoes_classificacao_ia "
             f"WHERE versao_prompt = {texto_sql(versao)} AND modelo = {texto_sql(modelo)})")
 
@@ -118,6 +121,13 @@ def tabela_ia_existe(conexao, silver):
     return tabela_existe(conexao, silver, "proposicoes_classificacao_ia")
 
 
+def coluna_origem_existe(conexao, silver):
+    return bool(conexao.execute(text(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = :s "
+        "AND table_name = 'proposicoes_classificacao_ia' AND column_name = 'origem_tema'"),
+        {"s": silver}).scalar())
+
+
 def rodar_conferencias(conexao, silver, gold):
     return {nome: (conexao.execute(text(esperado)).scalar(),
                    conexao.execute(text(obtido)).scalar())
@@ -144,7 +154,8 @@ def construir_gold(engine, nomes, log):
             log.warning("Gold: %s.proposicoes_classificacao_ia não existe. As proposições "
                         "ficam como 'Não classificado'.", silver)
         executar_script_sql(conexao, ARQUIVO_SQL_GOLD, silver=silver, gold=gold,
-                            fonte_ia=fonte_ia(silver, tem_ia),
+                            fonte_ia=fonte_ia(silver, tem_ia, tem_origem=tem_ia and
+                                              coluna_origem_existe(conexao, silver)),
                             valores_temas=valores_temas())
         resultados = rodar_conferencias(conexao, silver, gold)
         for nome, (esperado, obtido) in resultados.items():

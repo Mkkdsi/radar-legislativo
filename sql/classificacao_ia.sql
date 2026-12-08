@@ -50,6 +50,13 @@ CREATE TABLE IF NOT EXISTS {silver}.proposicoes_classificacao_ia (
     PRIMARY KEY (id_proposicao, versao_prompt, modelo)
 );
 
+-- Origem do tema: 'ia' (classificado pelo Gemini) ou 'heranca' (requerimento que cita um
+-- projeto da base e copia o tema dele, sem chamar a IA). As linhas antigas ficam como 'ia'.
+ALTER TABLE {silver}.proposicoes_classificacao_ia
+    ADD COLUMN IF NOT EXISTS origem_tema text NOT NULL DEFAULT 'ia'
+        CHECK (origem_tema IN ('ia', 'heranca')),
+    ADD COLUMN IF NOT EXISTS id_proposicao_origem bigint;
+
 -- Temas que a própria Câmara atribui (/proposicoes/{{id}}/temas), para medir a concordância.
 CREATE TABLE IF NOT EXISTS {silver}.proposicoes_temas_oficiais (
     id_proposicao  bigint  NOT NULL,

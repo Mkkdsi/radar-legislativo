@@ -16,7 +16,7 @@ Gerado em 01/12/2026 por `python -m src.relatorio_gold`, direto do schema `gold`
 - **Votações ligadas a uma proposição da base:** 4.280 de 4.280.
   - pelo campo da API (`uriProposicaoObjeto`): 1.238
   - pelo id da votação (`PROPOSIÇÃO-N`): 3.042
-- **Votações nominais** (com voto de cada deputado): 52, das quais **43** têm tema da Camada de IA. As demais são de REQ e PDL, tipos que a IA não classifica.
+- **Votações nominais** (com voto de cada deputado): 52, das quais **51** têm tema da Camada de IA. As demais são de tipos que a IA não classifica (como PDL).
 
 ## 1. Como cada partido votou?
 
@@ -155,10 +155,13 @@ Porcentagem de votos "sim" (entre sim e não) nas votações nominais, pelo tema
 | Direitos humanos e assistência social | 41 | 98 | 84 | 85 | 96 | 74 | 93 | 91 |
 | Economia, negócios e consumidor | 61 | 43 | 44 | 61 | 60 | 63 | 62 | 42 |
 | Educação, cultura e esporte | 100 | 0 | 0 | 80 | 33 | 50 | 80 | – |
-| Estado, política e instituições | 50 | 87 | 52 | 52 | 60 | 60 | 55 | 84 |
+| Energia e mineração | 99 | 0 | 90 | 97 | 85 | 88 | 95 | 0 |
+| Estado, política e instituições | 62 | 69 | 68 | 64 | 71 | 70 | 63 | 68 |
 | Homenagens e datas comemorativas | – | 0 | 100 | – | – | – | – | 0 |
-| Orçamento e contas públicas | 59 | 56 | 62 | 63 | 62 | 62 | 63 | 32 |
+| Meio ambiente e clima | 99 | 0 | 86 | 93 | 82 | 85 | 95 | 0 |
+| Orçamento e contas públicas | 54 | 60 | 64 | 64 | 64 | 64 | 65 | 31 |
 | Saúde | 19 | 81 | 80 | 76 | 95 | 85 | 83 | 67 |
+| Segurança pública e justiça criminal | 2 | 100 | 70 | 71 | 78 | 86 | 48 | 100 |
 | Trabalho e previdência | 93 | 0 | 27 | 78 | 17 | 0 | 57 | 0 |
 | Transporte e cidades | 1 | 0 | 5 | 4 | 3 | 7 | 3 | 0 |
 | Tributação | 71 | 51 | 57 | 56 | 57 | 57 | 59 | 0 |
@@ -178,18 +181,26 @@ Proposições por trás de cada tema:
 | Economia, negócios e consumidor | PL 4507/2024 | 1 | Estabelece prazo máximo de trinta dias para empresas de grande porte pagarem micro, pequenas e médias empresas. |
 | Economia, negócios e consumidor | PLP 281/2019 | 1 | Estabelece regimes de resolução para instituições financeiras, de seguros e de mercado de capitais reguladas. |
 | Educação, cultura e esporte | PL 5414/2016 | 2 | Altera normas da Lei de Diretrizes e Bases da Educação Nacional aplicáveis à educação a distância. |
+| Energia e mineração | REQ 3336/2026 | 1 | Requerimento sobre o PL 957/2024 - Altera leis do Código de Mineração para reformular normas do setor mineral. |
 | Estado, política e instituições | PEC 32/2015 | 4 | Reduz para 16 anos a idade para maioridade civil e responsabilidade penal no Brasil. |
 | Estado, política e instituições | PL 3085/2026 | 1 | Regulamenta o julgamento de recursos especiais repetitivos pelo Superior Tribunal de Justiça. |
 | Estado, política e instituições | PL 344/2026 | 1 | Permite que parlamentares exerçam a advocacia contra órgãos públicos que não sejam os que os remuneram. |
 | Estado, política e instituições | PL 3914/2024 | 1 | Proíbe a reserva de vagas para pessoas transgênero em universidades públicas e privadas e em concursos públicos. |
 | Estado, política e instituições | PLP 337/2017 | 1 | Altera a lei orgânica que rege a estrutura e as atribuições da Advocacia-Geral da União. |
+| Estado, política e instituições | REQ 3557/2026 | 1 | Requer urgência para apreciação de projeto de decreto legislativo na Câmara dos Deputados. |
+| Estado, política e instituições | REQ 4063/2026 | 1 | Requerimento sobre o PL 4921/2026 - Transforma cargos vagos no Tribunal Regional do Trabalho da 18ª Região sem aumento de despesas. |
 | Homenagens e datas comemorativas | PL 3389/2024 | 1 | Institui o Dia Nacional de Enfrentamento ao Lesbocídio. |
+| Meio ambiente e clima | REQ 1233/2026 | 1 | Requerimento sobre o PL 849/2025 - Reduz os limites da Área de Proteção Ambiental da Baleia Franca, em Santa Catarina. |
+| Meio ambiente e clima | REQ 1492/2026 | 1 | Requerimento sobre o PL 2898/2025 - Estabelece regime especial de multas ambientais para pequenos produtores rurais de subsistência. |
+| Meio ambiente e clima | REQ 3797/2026 | 1 | Requer urgência para apreciar decreto legislativo que susta a ampliação da Estação Ecológica de Taiamã em Mato Grosso. |
 | Orçamento e contas públicas | PLP 299/2026 | 9 | Concede novos instrumentos de gestão ao Executivo federal para garantir a estabilidade macroeconômica. |
 | Orçamento e contas públicas | PLP 230/2025 | 1 | Proíbe o corte de recursos financeiros destinados ao fundo de universalização dos serviços de telecomunicações. |
 | Orçamento e contas públicas | PLP 74/2026 | 1 | Estabelece regras para benefícios fiscais e despesas obrigatórias no orçamento de 2026. |
+| Orçamento e contas públicas | REQ 4504/2026 | 1 | Requerimento sobre o PLP 299/2026 - Concede novos instrumentos de gestão ao Executivo federal para garantir a estabilidade macroeconômica. |
 | Saúde | PL 3307/2024 | 1 | Institui capacitação para profissionais do SUS no atendimento a mulheres lésbicas e bissexuais. |
 | Saúde | PL 424/2015 | 1 | Permite dispensa de licitação para a compra de hemoderivados pelo Sistema Único de Saúde. |
 | Saúde | PL 9657/2018 | 1 | Garante o direito a cirurgias plásticas reparadoras pelo SUS e por planos de saúde, com ou sem implantes. |
+| Segurança pública e justiça criminal | REQ 3690/2026 | 1 | Requer urgência para votação de projeto que pune crimes praticados em razão de misoginia. |
 | Trabalho e previdência | PL 1183/2019 | 1 | Regulamenta o exercício das profissões de conservador-restaurador de bens culturais e técnico em conservação. |
 | Trabalho e previdência | PL 1928/2024 | 1 | Regulamenta a profissão de artista visual no país. |
 | Trabalho e previdência | PL 5756/2023 | 1 | Obriga empresas com mais de 50 funcionários a manterem vestiário feminino. |
@@ -203,4 +214,4 @@ Proposições por trás de cada tema:
 - **Não votar não é faltar:** a API lista só quem votou. Faltas exigiriam a lista de presença, que não foi extraída.
 - **Partido do voto:** as análises usam `fato_voto.sk_partido`, o partido no momento do voto, e não o partido atual do deputado.
 - **Coesão pela maioria simples:** abstenção e obstrução ficam de fora da conta.
-- **Tema da IA:** só PL, PLP, MPV e PEC são classificados. Votações de REQ e PDL aparecem como "Não classificado".
+- **Tema da IA:** PL, PLP, MPV, PEC, REQ e SLD são classificados. Um REQ que cita um projeto da base herda o tema dele. Votações de outros tipos (como PDL) aparecem como "Não classificado".

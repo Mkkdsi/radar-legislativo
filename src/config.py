@@ -137,8 +137,13 @@ PASTA_PROMPTS = RAIZ / "prompts"
 VERSAO_PROMPT = "v1"
 # Flash-Lite estável mais novo (aistudio.google.com/docs/models, consultado em 01/12/2026)
 MODELO_IA = "gemini-3.5-flash-lite"
-# Só estes tipos são classificados (REQ e SLD ficam para uma próxima etapa)
-TIPOS_CLASSIFICAR = ["PL", "PLP", "MPV", "PEC"]
+# Projetos: classificados pela IA e comparados com os temas oficiais da Câmara
+TIPOS_PROJETO = ["PL", "PLP", "MPV", "PEC"]
+# Tudo o que recebe tema. REQ (requerimentos) e SLD (sugestões de emenda à LDO) entram
+# depois dos projetos. Um REQ que cita um projeto da base HERDA o tema dele (sem IA);
+# os demais REQ e os SLD são classificados pela IA pela própria ementa.
+TIPOS_CLASSIFICAR = TIPOS_PROJETO + ["REQ", "SLD"]
+TIPOS_HERDAM_TEMA = ["REQ"]
 # Temperatura 0 = a IA escolhe sempre a resposta mais provável (menos variação)
 TEMPERATURA_IA = 0
 # Quanto a IA "pensa" antes de responder: minimal / low / medium / high.

@@ -35,10 +35,10 @@ jobs:
       TZ: America/Sao_Paulo
     steps:
       - name: Baixar o código do repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Instalar o Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.15"
           cache: pip

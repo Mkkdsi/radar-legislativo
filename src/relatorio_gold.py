@@ -188,8 +188,8 @@ def texto_relatorio(d, hoje=None):
         f"  - pelo id da votação (`PROPOSIÇÃO-N`): "
         f"{numero(ligacao.get('id_votacao', {}).get('votacoes', 0))}",
         f"- **Votações nominais** (com voto de cada deputado): {numero(nt['nominais'])}, das quais "
-        f"**{numero(nt['com_tema'])}** têm tema da Camada de IA. As demais são de REQ e PDL, "
-        f"tipos que a IA não classifica.",
+        f"**{numero(nt['com_tema'])}** têm tema da Camada de IA. As demais são de tipos que a "
+        f"IA não classifica (como PDL).",
         "",
         "## 1. Como cada partido votou?",
         "",
@@ -275,8 +275,9 @@ def texto_relatorio(d, hoje=None):
         "- **Partido do voto:** as análises usam `fato_voto.sk_partido`, o partido no momento do "
         "voto, e não o partido atual do deputado.",
         "- **Coesão pela maioria simples:** abstenção e obstrução ficam de fora da conta.",
-        "- **Tema da IA:** só PL, PLP, MPV e PEC são classificados. Votações de REQ e PDL "
-        "aparecem como \"Não classificado\".",
+        "- **Tema da IA:** PL, PLP, MPV, PEC, REQ e SLD são classificados. Um REQ que cita um "
+        "projeto da base herda o tema dele. Votações de outros tipos (como PDL) aparecem como "
+        "\"Não classificado\".",
         "",
     ]
     return "\n".join(partes)

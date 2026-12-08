@@ -1,8 +1,8 @@
 # Resumo da classificação temática (v1, gemini-3.5-flash-lite)
 
 - Classificadas: **4476** de 4476 proposições PL/PLP/MPV/PEC (100.0%)
-- Execuções: 3 | chamadas ao Gemini: 229 | tokens: 919716 de entrada, 355841 de saída (com raciocínio)
-- Custo real: **US$ 0** (free tier). Custo no plano pago: **US$ 1.1645** (US$ 0.3 / 2.5 por 1 milhão de tokens de entrada / saída)
+- Execuções: 4 | chamadas ao Gemini (todos os tipos): 281 | tokens: 1133113 de entrada, 437756 de saída (com raciocínio)
+- Custo real: **US$ 0** (free tier). Custo no plano pago: **US$ 1.4330** (US$ 0.3 / 2.5 por 1 milhão de tokens de entrada / saída)
 
 ## Proposições por tema principal
 
@@ -40,3 +40,12 @@
 - **Estrita:** 1867 de 2638 (70.8%): o tema principal da IA é o tema oficial mais relevante. Só dá para medir quando a Câmara aponta UM tema mais relevante.
 - Proposições com temas oficiais empatados em relevância (estrita não se aplica): 1795 de 4433 (40.5%).
 - Classificadas sem tema oficial (ou ainda não consultadas): 43.
+
+## Requerimentos (REQ) e sugestões de emenda à LDO (SLD)
+
+Ficam fora da concordância: a Câmara quase não dá tema oficial a esses tipos. Um REQ que cita um projeto da base **herda** o tema dele, sem chamar a IA.
+
+| Tipo | Na base | Com tema | Pela IA | Por herança | Temas mais comuns |
+|---|---|---|---|---|---|
+| REQ | 878 | 878 | 741 | 137 | Estado, política e instituições (149), Segurança pública e justiça criminal (104), Homenagens e datas comemorativas (98) |
+| SLD | 271 | 271 | 271 | 0 | Orçamento e contas públicas (194), Outros (27), Estado, política e instituições (22) |

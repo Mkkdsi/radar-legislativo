@@ -293,9 +293,13 @@ silver.proposicoes (PL, PLP, MPV, PEC)
 - **Entrada:** tipo e ementa. A ementa está preenchida em 100% das linhas e tem cerca de 250
   caracteres. As palavras-chave (`keywords`) não entram, porque não estão na silver e quase só
   existem para PLs.
-- **Só PL, PLP, MPV e PEC.** REQ (requerimentos) e SLD (sugestões ao orçamento) ficam de fora.
-  **Próxima etapa:** eles podem herdar o tema da proposição a que se referem. A ementa deles
-  costuma citar o projeto, e a votação liga o requerimento ao projeto.
+- **Quais tipos:** PL, PLP, MPV e PEC (os projetos) e também REQ (requerimentos) e SLD
+  (sugestões ao orçamento). Os projetos vão primeiro para a IA.
+  - **Herança de tema:** um REQ que cita um projeto que está no banco (por exemplo, *"Requer
+    urgência para o PL nº 849/2025"*) **herda o tema desse projeto**, sem chamar a IA. A coluna
+    `origem_tema` diz `heranca`, e `id_proposicao_origem` aponta o projeto.
+  - Os demais REQ e todos os SLD são classificados pela IA pela própria ementa, com o mesmo prompt.
+  - A comparação com os temas oficiais da Câmara continua só nos projetos.
 - **Rodar de novo não gasta nada.** A chave da tabela é `(id_proposicao, versao_prompt, modelo)`,
   e só é enviado à IA o que não tem linha nessa versão. A ementa também é guardada como uma
   "impressão digital" (`hash_ementa`): se a Câmara corrigir o texto, a proposição é reclassificada.
@@ -376,18 +380,21 @@ complemento da [Camada gold](#camada-gold):
 
 | | Valor |
 |---|---|
-| Proposições classificadas | **4.476** (100% das PL, PLP, MPV e PEC da silver) |
-| Chamadas ao Gemini | 229, em 3 execuções, incluindo o teste e as novas tentativas |
-| Tokens | 919.716 de entrada e 355.841 de saída |
+| Proposições classificadas | **5.625** (100% da silver): 4.476 PL, PLP, MPV e PEC, 878 REQ e 271 SLD |
+| Pela IA / por herança | 5.488 pela IA e **137 REQ por herança** (sem custo) |
+| Chamadas ao Gemini | 281, em 4 execuções, incluindo o teste e as novas tentativas |
+| Tokens | 1.133.113 de entrada e 437.756 de saída |
 | Custo real | **US$ 0** |
-| Custo equivalente no plano pago | **US$ 1,16** no total, cerca de **US$ 0,00026 por proposição** |
-| Rotina diária, estimativa por mês | cerca de 550 proposições novas, **US$ 0,15** no plano pago e 28 chamadas (cabe folgado no free tier) |
+| Custo equivalente no plano pago | **US$ 1,43** no total, cerca de **US$ 0,00026 por proposição** |
+| Rotina diária, estimativa por mês | cerca de 550 projetos e 190 REQ/SLD novos, **US$ 0,20** no plano pago e cerca de 37 chamadas (cabe folgado no free tier) |
 
 Os totais ficam em `controle.execucoes_ia` (uma linha por execução) e o rateio por proposição em
 `silver.proposicoes_classificacao_ia`. O resumo atualizado sai em
 `reports/classificacao_resumo_v1.md`.
 
 ### Resultado e concordância com a Câmara
+
+Projetos (PL, PLP, MPV e PEC):
 
 | Tema principal | Proposições | % |
 |---|---|---|
@@ -409,7 +416,15 @@ Os totais ficam em `controle.execucoes_ia` (uma linha por execução) e o rateio
 | Saneamento | 45 | 1,0% |
 | Outros | 1 | 0,0% |
 
-Duas medidas de concordância, calculadas sobre as 4.433 proposições que têm tema oficial:
+Requerimentos e sugestões ao orçamento (fora da concordância, porque a Câmara quase não dá tema
+oficial a esses tipos):
+
+| Tipo | Na base | Pela IA | Por herança | Temas mais comuns |
+|---|---|---|---|---|
+| REQ | 878 | 741 | 137 | Estado e instituições (149), Segurança pública (104), Homenagens (98) |
+| SLD | 271 | 271 | 0 | Orçamento e contas públicas (194), Outros (27), Estado e instituições (22) |
+
+Duas medidas de concordância, calculadas sobre os 4.433 projetos que têm tema oficial:
 
 - **Ampla (métrica principal): 92,8%** (4.115 de 4.433). O tema principal da IA está entre os
   temas oficiais da proposição, já traduzidos para a nossa lista.
@@ -529,8 +544,8 @@ começa pelo id da proposição**: `2655570-39` é a 39ª votação da proposiç
   (**2.422**, a maioria REQ, PL e PDL). As PL, PLP, MPV e PEC entre elas foram classificadas pela IA.
 - **Resultado: 4.280 de 4.280 votações ligadas a uma proposição** (1.238 pela API e 3.042 pelo
   id). A coluna `ligacao_proposicao` do `fato_votacao` diz de onde veio cada ligação.
-- Das **52 votações nominais**, **43 têm tema da IA**. As 9 restantes são de REQ e PDL, tipos que
-  a IA não classifica.
+- Das **52 votações nominais**, **51 têm tema da IA** (eram 43 antes de os REQ entrarem na
+  classificação). A restante é de um PDL, tipo que a IA não classifica.
 
 ### Perguntas que ela responde
 

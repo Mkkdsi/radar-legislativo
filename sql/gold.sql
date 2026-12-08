@@ -107,7 +107,8 @@ FROM todos;
 -- =============================================================================
 -- dim_proposicao: proposições da silver + tema da Camada de IA
 -- + linha especial -1 = Sem proposição (votações que não citam proposição).
--- REQ, SLD e as ainda não classificadas ficam com tema "nao_classificado".
+-- origem_tema_ia: 'ia' (Gemini) ou 'heranca' (REQ que copia o tema do projeto citado).
+-- Tipos fora da IA (PDL, TVR...) e as ainda não classificadas ficam "nao_classificado".
 -- =============================================================================
 CREATE TABLE {gold}.dim_proposicao AS
 WITH temas (codigo, nome) AS (VALUES {valores_temas}),
@@ -124,13 +125,14 @@ SELECT row_number() OVER (ORDER BY p.id)::int               AS sk_proposicao,
        COALESCE(ia.tema_principal, 'nao_classificado')      AS tema_ia,
        COALESCE(t.nome, 'Não classificado')                 AS tema_ia_nome,
        ia.resumo                                            AS resumo_ia,
-       ia.confianca                                         AS confianca_ia
+       ia.confianca                                         AS confianca_ia,
+       ia.origem_tema                                       AS origem_tema_ia
 FROM {silver}.proposicoes p
 LEFT JOIN ia ON ia.id_proposicao = p.id
 LEFT JOIN temas t ON t.codigo = ia.tema_principal
 UNION ALL
 SELECT -1, NULL, NULL, NULL, NULL, 'Sem proposição', NULL, NULL, NULL,
-       'sem_proposicao', 'Sem proposição', NULL, NULL;
+       'sem_proposicao', 'Sem proposição', NULL, NULL, NULL;
 
 -- =============================================================================
 -- fato_votacao: 1 linha = 1 votação, com os totais de votos já somados.
