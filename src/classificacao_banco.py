@@ -464,7 +464,8 @@ def classificar_na_rotina(engine, nomes, id_execucao, log):
         preparar_banco_ia(engine, nomes, log)
         buscar_temas_oficiais_pendentes(engine, nomes, log,
                                         limite=config.LIMITE_TEMAS_OFICIAIS_ROTINA)
-        return classificar_pendentes(engine, nomes, log, id_execucao=id_execucao)
+        return classificar_pendentes(engine, nomes, log, id_execucao=id_execucao,
+                                     limite=config.LIMITE_CLASSIFICACOES_ROTINA)
     except Exception as erro:
         mensagem = f"{type(erro).__name__}: {erro}".replace(chave, "***")
         log.warning("Camada de IA falhou (a carga de dados está mantida; o que faltou será "

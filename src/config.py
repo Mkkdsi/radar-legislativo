@@ -11,7 +11,7 @@ from pathlib import Path
 # -----------------------------------------------------------------------------
 # PERÍODO
 # -----------------------------------------------------------------------------
-DIAS_PADRAO = 180     # tamanho do período completo (últimos 180 dias)
+DIAS_PADRAO = 730     # tamanho do período completo: 2 anos (era 180 dias até 08/12/2026)
 DIAS_TESTE = 7        # tamanho do teste rápido
 DIAS_AMOSTRA = 30     # a análise de qualidade usa os primeiros 30 dias do período
 TAMANHO_JANELA = 30   # a API não gosta de intervalos longos: dividimos em janelas de 30 dias
@@ -72,6 +72,8 @@ SCHEMA_BANCO = "silver"
 SCHEMA_CONTROLE = "controle"
 # Schema da camada gold (modelo estrela, montado a partir da silver)
 SCHEMA_GOLD = "gold"
+# Votações do Plenário de 2 anos (src/historico_plenario.py), separadas da rotina diária
+SCHEMA_HISTORICO = "historico"
 # Ensaio: com --schema-teste tudo vai para silver_teste / controle_teste,
 # sem tocar nas tabelas de verdade
 SUFIXO_SCHEMA_TESTE = "_teste"
@@ -105,6 +107,9 @@ PASTA_SQL = RAIZ / "sql"
 # A janela começa MARGEM_DIAS antes da última carga com sucesso, para pegar
 # votações e votos que a Câmara publica com atraso.
 MARGEM_DIAS = 7
+# Cota parlamentar (src/despesas_deputados.py): a rotina diária revisita os últimos N meses,
+# incluindo o atual, porque as notas entram no sistema com atraso.
+MESES_DESPESAS_ROTINA = 3
 # Uma execução "em_andamento" mais nova que isso impede outra de começar
 # (evita duas rotinas gravando ao mesmo tempo). Mais velha = abandonada.
 HORAS_EXECUCAO_ABANDONADA = 6
@@ -170,6 +175,11 @@ PRECOS_IA_USD = {
 # Temas oficiais da Câmara: na rotina diária, no máximo esta quantidade por execução
 # (a primeira busca completa, ~3.300 proposições, é feita à mão com --temas-oficiais).
 LIMITE_TEMAS_OFICIAIS_ROTINA = 300
+# Teto de proposições que a ROTINA DIÁRIA manda para a IA (50 lotes de 20). Um dia normal tem
+# ~40 novas; o teto só vale em dias de acúmulo (ex.: depois da carga de 2 anos), para a rotina
+# não passar do tempo máximo do GitHub Actions. O acúmulo é classificado com
+# `python -m src.classificacao` (sem teto) ou nos dias seguintes.
+LIMITE_CLASSIFICACOES_ROTINA = 1000
 # A cada quantas proposições o progresso da busca dos temas oficiais é gravado
 LOTE_TEMAS_OFICIAIS = 50
 # Fuso em que o Google zera a cota diária do free tier

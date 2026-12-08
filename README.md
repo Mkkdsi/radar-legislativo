@@ -1,8 +1,179 @@
 # Radar Legislativo
 
-Projeto do Data Challenge da pós em Engenharia de Dados: extrair e tratar dados da
-[API de Dados Abertos da Câmara dos Deputados](https://dadosabertos.camara.leg.br/swagger/api.html)
-(pública, sem chave) sobre deputados, partidos, proposições, votações e votos dos últimos 180 dias.
+**Pipeline de dados que acompanha a Câmara dos Deputados todo dia: extrai a API pública, trata,
+classifica cada proposição por tema com IA, monta um modelo estrela e publica um painel que
+responde "o que a Câmara prioriza, quando vota, quem vence e quanto cada deputado gasta".**
+
+Projeto do Data Challenge da pós em Engenharia de Dados. Python, PostgreSQL (Supabase), Gemini,
+GitHub Actions e n8n. Janela móvel de **2 anos** (os números abaixo são de 08/12/2026: de
+09/12/2024 a 08/12/2026).
+
+**Para ver o resultado:** abra [dashboard/radar_legislativo.html](dashboard/radar_legislativo.html)
+no navegador. É um arquivo só, sem internet nem instalação, e tem modo apresentação (▶ Apresentar, teclas ← →).
+
+## Em 2 minutos
+
+### O problema
+
+Os dados da Câmara são abertos, mas não respondem sozinhos a perguntas simples:
+
+- **De que tratam os projetos?** O tema oficial é administrativo e, em 40% das proposições, não
+  aponta um tema principal. Cada analista classifica do seu jeito.
+- **Como meu deputado votou?** Na maioria das votações não há registro do voto de cada deputado.
+- **Quem manda no resultado?** Rótulos de "esquerda, centro e direita" costumam ser opinião, não dado.
+- **Quanto meu deputado gasta?** A cota parlamentar é pública, mas nota por nota, sem comparação.
+
+### A solução
+
+Uma rotina diária automática que junta, limpa e organiza esses dados, classifica todas as
+proposições com **o mesmo critério escrito** (um prompt versionado) e mostra o resultado num painel
+em que **todo número é calculado a partir do banco**, nunca digitado.
+
+### Pipeline
+
+```mermaid
+flowchart LR
+    N[n8n<br/>6h, todo dia] -->|API do GitHub| GA[GitHub Actions<br/>testes + rotina]
+    API[(API da Câmara)] --> B[Bronze<br/>JSON cru<br/>Supabase Storage]
+    GA --> B
+    B --> S[Silver<br/>tabelas limpas<br/>PostgreSQL]
+    S --> IA[Camada de IA<br/>Gemini: tema de<br/>cada proposição]
+    IA --> G[Gold<br/>modelo estrela]
+    G --> D[Dashboard<br/>HTML]
+    G --> T[Alerta diário<br/>Telegram via n8n]
+    API --> C[Cota parlamentar<br/>despesas dos deputados]
+    C --> D
+```
+
+- **Incremental e à prova de falhas:** cada execução continua da última que deu certo. A carga é
+  uma transação única, então uma falha não deixa o banco pela metade.
+- **Cada camada é independente:** se a IA ou a gold falharem, os dados do dia continuam salvos e
+  o que faltou é refeito na próxima execução.
+- **230 testes automáticos** rodam no GitHub Actions antes de qualquer carga.
+- **Conferido contra a fonte:** o total de votações do banco bate com o da API, mês a mês
+  (24.605). Foi essa conferência que revelou um defeito da própria API (ver [Decisões](#decisões-e-por-quê)).
+
+### O que os dados mostram
+
+| Tela | Manchete (calculada) |
+|---|---|
+| Panorama | Em 2 anos, a Câmara fez **24.605 votações e aprovou 96%** delas |
+| Prioridades | A Câmara votou **265 projetos de "Homenagens e datas comemorativas" e só 97 de "Tecnologia, IA e comunicações"** (número parcial: a IA ainda classificava os projetos de 2025) |
+| Calendário eleitoral | Em **outubro de 2026, mês da eleição, 220 votações, 88% menos que em outubro de 2025** (1.878) |
+| Transparência | Em **96,8% das votações não há registro** de como o seu deputado votou |
+| Quem decide | A **direita independente vence 99%** das votações; a **direita de oposição (PL e NOVO), só 47%** |
+| Cota parlamentar | Em 24 meses, os deputados usaram **R$ 502,6 milhões** da cota; só **divulgação do mandato levou 37%** |
+
+| | |
+|---|---|
+| ![Panorama](docs/prints/dashboard_01_panorama.png) | ![Prioridades](docs/prints/dashboard_02_prioridades.png) |
+| ![Calendário eleitoral](docs/prints/dashboard_03_calendario.png) | ![Transparência](docs/prints/dashboard_04_transparencia.png) |
+| ![Quem decide](docs/prints/dashboard_05_decide.png) | ![Cota parlamentar](docs/prints/dashboard_06_cota.png) |
+| ![Sobre os dados](docs/prints/dashboard_07_dados.png) | |
+
+A última tela ("Sobre os dados") separa a parte técnica: qualidade da IA, pipeline e limitações.
+
+### Modelo estrela (gold)
+
+Dois fatos (`fato_votacao` e `fato_voto`) e quatro dimensões (`dim_proposicao` com o tema da IA,
+`dim_deputado`, `dim_partido` e `dim_data`). Qualquer pergunta vira "filtre os fatos pelas
+dimensões". O voto guarda o **partido no momento do voto**, e não o atual. Diagrama e detalhes em
+[Camada gold](#camada-gold).
+
+### Decisões e por quê
+
+| Decisão | Por quê |
+|---|---|
+| Arquitetura medalhão (bronze → silver → gold) | A bronze guarda o JSON cru: se uma regra de limpeza mudar, refazemos tudo sem chamar a API de novo |
+| Nada é apagado por falta de correspondência | Vira uma coluna verdadeiro/falso (`proposicao_na_base`, `votos_indisponiveis`); quem analisa decide |
+| Carga por upsert numa transação única | Rodar de novo não duplica nada, e uma falha deixa o banco como estava |
+| Gold recriada inteira, com 6 conferências | É pequena; recriar é mais simples que atualizar aos pedaços. Se uma soma não bater, nada muda |
+| IA com lista fixa de 16 temas, temperatura 0 e JSON validado | Mesmo critério para tudo, comparável no tempo; o prompt é versionado (v1, v2...) |
+| Gemini Flash-Lite no free tier, em lotes de 20 | Custo real US$ 0; tokens medidos mostram que seria US$ 1,52 no plano pago |
+| Requerimento que cita um projeto **herda o tema** dele | Evita 157 chamadas à IA e dá o mesmo tema ao pedido e ao projeto |
+| Votação ligada à proposição pelo **começo do id** (`2655570-39`) | O campo da API vem vazio em 71% das votações; com a regra, 100% ficam ligadas |
+| **Janela de 2 anos**, carga inicial + rotina incremental | 180 dias de ano eleitoral tinham só 62 votações nominais; com 2 anos são 795, e dá para comparar outubro de 2026 com outubro de 2025 |
+| Votações pedidas com **um dia a mais no `dataFim`** | A API quase ignora o próprio último dia (em 07/05/2025: 3 votações com `dataFim`=07/05 e 228 com 08/05). A conferência mês a mês achou 879 votações perdidas, já recuperadas |
+| Cota parlamentar comparada com a **mediana dos deputados do mesmo estado** | O teto da cota muda com a distância até Brasília; comparar em reais puros só mostraria quem mora longe |
+| Valor da cota recalculado e **CPF fora da tabela** | A API manda o valor reembolsado com o sinal trocado em 73% das notas; o CPF de fornecedor pessoa física fica só na bronze |
+| Posição dos partidos em **duas camadas**: ideologia (pesquisa acadêmica) + comportamento (voto) | A ideologia vem de especialistas, não de opinião nossa; o comportamento é medido, não rotulado |
+| Banco com usuário **só leitura** para o n8n e para os professores | Quem só consulta não consegue alterar nada; senha gerada uma vez, nunca salva em arquivo |
+| Credenciais só no `.env` (fora do Git) e nos Secrets do GitHub | Nenhuma senha em código, log ou commit; os erros mascaram a connection string |
+
+### IA: prompt e revisão manual
+
+- **Prompt:** [prompts/classificacao_v1.md](prompts/classificacao_v1.md). Ele define os 16 temas
+  + "Outros", as regras de desempate (por exemplo, mexer em imposto é sempre `tributacao`), o
+  formato do resumo e o grau de confiança. Um teste garante que o prompt e o código usam a mesma lista.
+- **Resultado:** 5.959 proposições classificadas (5.802 pela IA e 157 por herança), em 298 chamadas.
+- **Concordância com os temas oficiais da Câmara** (4.672 projetos): **92,9%** no critério amplo e
+  71,1% no estrito. A diferença é explicável: a Câmara põe primeiro a área administrativa, e a
+  nossa regra escolhe a área do efeito.
+- **Revisão manual:** 60 classificações de confiança "alta" sorteadas (semente 42):
+  **57 certas, 3 parciais, 0 erradas, ou seja, 95% de acerto estrito** (margem de cerca de ±5,5 pontos).
+  Detalhes e método em [reports/revisao_ia.md](reports/revisao_ia.md).
+  - **Quem revisou:** o Claude (IA) leu as 60 ementas, e o autor conferiu pessoalmente os 6 casos
+    marcados como parciais.
+
+### Posição dos partidos (tela "Quem decide")
+
+Feita em duas camadas, cada uma com uma fonte que pode ser conferida:
+
+1. **Ideologia:** nota de 0 (esquerda) a 10 (direita) dada por cientistas políticos em 2022, de
+   Bolognesi, Ribeiro, Codato e Silva (2025), *Opinião Pública* v. 31. As faixas são as do
+   próprio artigo, e a faixa do **centro (4,5 a 5,5) fica vazia**, que é o principal achado da pesquisa.
+2. **Comportamento:** % dos votos do partido iguais à orientação do Governo nas votações nominais
+   do Plenário. A partir de 85% o partido é base, abaixo de 40% é oposição, e no meio é independente.
+
+Um grupo ideológico só é dividido quando os partidos dele votam de formas diferentes. Hoje isso
+acontece só na direita: PL e NOVO votam como oposição, e União, PP, Republicanos, PODE e PRD como
+independentes. As regras estão em [src/posicao_partidos.py](src/posicao_partidos.py).
+
+### Limitações
+
+- **Poucas votações nominais:** só 795 das 24.605 votações registram o voto de cada deputado; o
+  resto é simbólico. A análise de partidos usa as 625 nominais do Plenário.
+- **A revisão manual tem só 60 casos:** o acerto de 95% tem margem de cerca de ±5,5 pontos, e 54
+  dos 60 julgamentos foram feitos por IA, não por uma pessoa.
+- **A API não informa ausências:** ela lista só quem votou. Medir faltas exigiria a lista de presença.
+- **Votação não é lei:** cada votação é uma etapa (parecer, requerimento, emenda). Dos 1.415
+  projetos votados cuja situação a API informa, **24 já viraram lei** e 149 aguardam o Senado
+  (consulta pontual de 08/12/2026, fora do pipeline).
+- **Cota parlamentar não é o custo do deputado:** ela não inclui salário, verba de gabinete
+  (assessores) nem auxílio-moradia. E os últimos meses ainda estão incompletos, porque as notas
+  entram no sistema com atraso.
+- **Partidos novos ou sem dados:** o Missão (registrado em 2025) está fora da pesquisa
+  ideológica, e o DC teve votos de menos para classificar o comportamento. A presença do Avante
+  numa federação não foi confirmada, então ele aparece sem federação.
+
+### Próximos passos
+
+- **17º tema: direito de família e direito civil.** A revisão mostrou que esses projetos caem em
+  "Estado, política e instituições". Entraria como prompt v2, comparável com a v1 no banco.
+- **Do voto à lei:** guardar na silver a situação de cada proposição (a API já entrega, mas o
+  tratamento descarta) e mostrar quantos projetos aprovados viram lei.
+- **Atualizar o histórico do Plenário (orientações) na rotina diária** e gerar o dashboard pelo GitHub Actions.
+- **Cota parlamentar no período eleitoral:** os gastos caem de julho a setembro de 2026; vale
+  investigar se é efeito das regras eleitorais sobre divulgação.
+- **Presença em Plenário**, para separar "não votou" de "faltou".
+
+### Como rodar (resumo)
+
+```powershell
+python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
+copy .env.example .env            # preencha DATABASE_URL e GEMINI_API_KEY (nunca vai para o Git)
+python -m pytest -q               # 230 testes
+python -m src.extracao --incremental   # rotina do dia: API → bronze → silver → IA → gold
+python -m src.historico_plenario  # (uma vez) 2 anos de votações nominais do Plenário e orientações
+python -m src.despesas_deputados --meses 24   # (uma vez) 24 meses da cota parlamentar
+python -m src.dashboard           # gera dashboard/radar_legislativo.html
+```
+
+O passo a passo completo de cada etapa está na documentação técnica abaixo.
+
+---
+
+# Documentação técnica
 
 ## Objetivo
 
@@ -53,11 +224,20 @@ radar_legislativo/
 │   ├── classificacao.py   CAMADA DE IA: prompt, chamada ao Gemini, validação do JSON, custo, piloto
 │   ├── classificacao_banco.py  CAMADA DE IA: o que classificar, lotes, cota diária, resumo
 │   ├── gold.py            CAMADA GOLD: recria o modelo estrela numa transação e confere os números
-│   └── relatorio_gold.py  CAMADA GOLD: responde às perguntas com os dados atuais → reports/
+│   ├── relatorio_gold.py  CAMADA GOLD: responde às perguntas com os dados atuais → reports/
+│   ├── revisao_ia.py      sorteia e apura a revisão manual da IA → reports/revisao_ia.md
+│   ├── historico_plenario.py  2 anos de votações do Plenário (schema "historico", fora da rotina)
+│   ├── despesas_deputados.py  cota parlamentar (CEAP): despesas dos deputados (schema "historico")
+│   ├── posicao_partidos.py    ideologia (pesquisa acadêmica) e comportamento (voto) dos partidos
+│   ├── dashboard.py       lê a gold e o historico e gera o painel → dashboard/
+│   ├── dashboard_template.html  modelo do painel (HTML/CSS/JS puro, sem internet)
+│   └── usuario_leitura.py cria os usuários só leitura do banco (n8n e professores)
+├── dashboard/             o painel pronto (radar_legislativo.html, um arquivo só)
+├── docs/prints/           prints do painel, do n8n e do alerta
 ├── prompts/               prompts versionados da IA (classificacao_v1.md)
-├── sql/                   scripts SQL (controle, tabelas da Camada de IA e a gold: gold.sql)
+├── sql/                   scripts SQL (controle, IA, gold, resumo do alerta e usuário só leitura)
 ├── .github/workflows/     rotina diária no GitHub Actions (rotina_diaria.yml)
-├── n8n/                   fluxo do n8n que dispara a rotina (sem token: ele fica no n8n)
+├── n8n/                   fluxo do n8n: dispara a rotina e manda o alerta (sem tokens)
 ├── certs/                 certificado PÚBLICO do Supabase (prod-ca-2021.crt), para a conexão segura
 ├── reports/               relatórios de qualidade, tratamento, IA e respostas da gold
 ├── logs/                  um arquivo .log por execução de cada etapa
@@ -101,8 +281,13 @@ Sempre a partir da **raiz do projeto**, com o venv ativado. Usamos `python -m sr
 
 ```powershell
 python -m src.extracao --teste    # teste rápido: últimos 7 dias (~2 min)
-python -m src.extracao            # completo: últimos 180 dias (~35 min)
+python -m src.extracao            # completo: últimos 730 dias = 2 anos (~5 h; era 180 dias até 08/12/2026)
 ```
+
+- **Atenção ao `dataFim` das votações:** a API de `/votacoes` quase não inclui o próprio dia do
+  `dataFim` (conferido em 08/12/2026: com `dataFim=2025-05-07` vieram 3 votações desse dia; com
+  `2025-05-08`, 228). Por isso cada janela pede **um dia a mais** e as repetições são removidas pelo
+  id. A carga de 2 anos foi conferida mês a mês contra a API: 24.605 votações nos dois.
 
 - Divide o período em janelas de até 30 dias e percorre todas as páginas (100 itens + link `next`).
 - Pausa de 0,3 s entre requisições e até 5 novas tentativas em caso de erro (esperando 5 s, 10 s, 15 s...).
@@ -209,7 +394,7 @@ python -m src.extracao --incremental --schema-teste   # ensaio em silver_teste /
 
 1. Lê a tabela de controle. A janela vai da **última carga com sucesso menos 7 dias** (margem de
    segurança para votos registrados com atraso) **até hoje**. Se não houver nenhum sucesso, faz a
-   carga completa de 180 dias.
+   carga completa de 2 anos.
 2. Registra a execução como `em_andamento`. Se outra execução estiver rodando, ela não começa.
    Uma execução `em_andamento` há mais de 6 horas é considerada abandonada e marcada como `falha`.
 3. Extrai a janela da API. Deputados e partidos vêm sempre inteiros, para pegar trocas de partido.
@@ -222,8 +407,11 @@ python -m src.extracao --incremental --schema-teste   # ensaio em silver_teste /
 6. Só depois do `sucesso`: **Camada de IA**. Busca os temas oficiais e classifica as proposições
    novas (ver [Camada de IA](#camada-de-ia)). Se a IA falhar ou a cota do dia acabar, fica só um
    aviso no log: a carga de dados **não é desfeita**, e o que faltou é classificado no dia seguinte.
-7. Por último: **Camada gold**. Recria o modelo estrela com os dados do dia (ver
+7. **Camada gold**. Recria o modelo estrela com os dados do dia (ver
    [Camada gold](#camada-gold)). Se falhar, fica só um aviso no log e a gold anterior continua valendo.
+8. Por último: **Cota parlamentar**. Revisita os últimos 3 meses de despesas dos deputados em
+   exercício, porque as notas entram com atraso (ver [Cota parlamentar](#cota-parlamentar-despesas-dos-deputados)).
+   Se falhar, fica só um aviso no log.
 
 A bronze de cada execução fica em `data/bronze/incremental/<data>_execucao_<id>/`. Se o `.env` tiver
 `SUPABASE_URL` e `SUPABASE_SECRET_KEY`, ela também é copiada para o bucket privado `bronze` do
@@ -244,10 +432,17 @@ n8n (no seu PC, 6h de Brasília) --chama a API do GitHub--> GitHub Actions
   do GitHub é apagado no fim de cada execução.
 - O cron do GitHub usa **UTC** (9h UTC = 6h de Brasília). O agendamento reserva está no arquivo,
   desligado, porque quem agenda é o n8n.
-- `n8n/rotina_diaria_n8n.json`: fluxo para importar no n8n (gatilho às 6h, fuso `America/Sao_Paulo`,
-  e chamada à API do GitHub). Não contém o token. O token (fine-grained, só este repositório,
-  permissão **Actions: Read and write**) fica só nas **Credentials** do n8n, como cabeçalho
-  `Authorization` com o valor `Bearer <token>`.
+- `n8n/workflow_radar_legislativo.json`: fluxo para importar no n8n.
+  - **Disparo:** gatilho às 6h (fuso `America/Sao_Paulo`) e chamada à API do GitHub.
+  - **Alerta diário no Telegram**, depois que a rotina termina. Ele roda
+    [sql/resumo_diario.sql](sql/resumo_diario.sql) (só leitura) e informa a data, as proposições
+    novas, os 3 temas mais frequentes, as votações novas e qualquer etapa que falhou.
+  - **Nenhum token no arquivo:** ficam todos nas **Credentials** do n8n.
+    - **GitHub:** token fine-grained, só deste repositório, com permissão **Actions: Read and
+      write**. Vai como cabeçalho `Authorization` com o valor `Bearer <token>`.
+    - **Telegram:** o token do bot.
+    - **Banco:** o usuário só leitura `leitor_n8n` (ver [Acesso só leitura](#acesso-só-leitura-ao-banco)).
+  - O `chatId` vem como `COLE_AQUI_O_SEU_CHAT_ID` e é preenchido no próprio n8n.
 
 **Windows com "Controle Inteligente de Aplicativos" ativo:** ele bloqueia as partes compiladas
 (`.pyd`) do SQLAlchemy (erro *"Uma política de Controle de Aplicativo bloqueou este arquivo"*).
@@ -576,8 +771,8 @@ ORDER BY COUNT(*) DESC;
 
 ### Limitações
 
-- **Poucas votações nominais:** 52 em 180 dias (2026 é ano eleitoral). As análises de voto
-  individual têm uma base pequena.
+- **Poucas votações nominais:** 795 em 2 anos (de 24.605 votações). As análises de voto
+  individual têm uma base menor do que o total sugere.
 - **Não votar não é faltar:** a API lista só quem votou. Calcular faltas exigiria extrair a lista
   de presença.
 - **% de "sim" por tema é um indicador:** ela soma votações de emendas, destaques e do texto
@@ -598,6 +793,99 @@ python -m src.extracao --complementar-proposicoes   # busca as proposições vot
 
 Na rotina diária a gold é recriada sozinha. Os comandos acima servem para recriar à mão, para
 ensaiar ou para atualizar o relatório.
+
+## Histórico do Plenário (análise de partidos)
+
+A tela "Quem decide" precisa das **orientações** de cada partido e do Governo em cada votação,
+que a silver não guarda. Por isso uma extração **separada da rotina diária** busca 2 anos de
+votações do Plenário (órgão 180 da API), com votos e orientações, e grava no schema próprio
+`historico`. A silver e a gold não são tocadas. (Ela nasceu quando o projeto ainda tinha 180 dias,
+com só 62 votações nominais; hoje a silver também tem 2 anos.)
+
+| Tabela | 1 linha = | Linhas (08/12/2026) |
+|---|---|---|
+| `historico.votacoes_plenario` | votação do Plenário | 4.370 (611 nominais, 500 com resultado) |
+| `historico.votos_plenario` | deputado × votação | 246.683 |
+| `historico.orientacoes_plenario` | orientação de um partido, bloco ou do Governo numa votação | 6.510 |
+
+```powershell
+python -m src.historico_plenario                  # últimos 730 dias (se parar, continua de onde parou)
+python -m src.historico_plenario --schema-teste   # ensaio em historico_teste
+python -m src.historico_plenario --pasta data/bronze/historico_plenario/<pasta>   # só refaz o tratamento e a carga
+```
+
+Ela reaproveita as mesmas funções de extração, tratamento e carga (upsert numa transação). A
+regra de cada indicador da tela "Quem decide" está em [src/dashboard.py](src/dashboard.py):
+
+- **Lado vencedor:** a maioria do partido (sim contra não) votou igual ao resultado. Entram só
+  votações em que o partido teve pelo menos 3 votos sim ou não, sem empate, e só partidos com
+  pelo menos 20 dessas votações.
+- **Governismo:** % dos votos sim e não do partido iguais à orientação do Governo, nas 458
+  votações em que o Governo orientou Sim ou Não. O partido precisa de pelo menos 50 votos.
+
+## Cota parlamentar (despesas dos deputados)
+
+Gastos reembolsados pela **CEAP** (Cota para o Exercício da Atividade Parlamentar), de
+`/deputados/{id}/despesas`: passagens, divulgação, aluguel de veículos, escritório, combustível...
+**Não** inclui salário, verba de gabinete (assessores) nem auxílio-moradia.
+
+```powershell
+python -m src.despesas_deputados --meses 24        # carga inicial: 24 meses fechados (~40 min)
+python -m src.despesas_deputados --meses 1 --limite-deputados 5 --schema-teste   # ensaio
+```
+
+| Tabela | 1 linha = | Linhas (08/12/2026) |
+|---|---|---|
+| `historico.despesas_deputados` | despesa (nota) | 428.860, de 607 deputados, dez/2024 a nov/2026, R$ 502,6 milhões |
+
+Regras de tratamento ([src/despesas_deputados.py](src/despesas_deputados.py), com testes):
+
+- **Sinal do valor:** a API manda `valorLiquido` negativo em 73% das notas, mesmo sem estorno.
+  O reembolso é |`valorLiquido`| = nota − glosa (bate em 99,6%). Guardamos o valor da API
+  (`valor_liquido_api`) e o corrigido (`valor_liquido`); estorno de verdade (nota negativa)
+  continua negativo.
+- **CPF:** fornecedor pessoa física fica só na bronze; a tabela guarda `fornecedor_pessoa_fisica`.
+- **Chave:** a API não tem id de despesa; `id_despesa` é uma impressão digital do registro.
+- **Rotina diária:** revisita os últimos 3 meses (`MESES_DESPESAS_ROTINA`) dos deputados em
+  exercício. A bronze vai para o Storage em partes de 100 deputados.
+
+Na tela "Cota parlamentar", cada deputado é medido em **R$ por mês com despesa** e comparado com a
+**mediana dos deputados do mesmo estado** (só quem tem 6 meses ou mais com despesa), porque o teto
+da cota depende da distância até Brasília.
+
+## Dashboard
+
+```powershell
+python -m src.dashboard                 # lê gold + historico e gera dashboard/radar_legislativo.html
+python -m src.dashboard --schema-teste  # lê os schemas *_teste
+```
+
+- **Um arquivo HTML só**, com os dados embutidos: abre sem internet e sem servidor. São HTML, CSS
+  e JavaScript puros, sem bibliotecas externas.
+- **Nenhum número digitado:** manchetes, cartões e gráficos são calculados das consultas à gold
+  (e ao `historico`). Se os dados mudam, as frases mudam junto.
+- **Duas partes:** 6 telas de conteúdo para o leitor (Panorama, Prioridades, Calendário
+  eleitoral, Transparência, Quem decide, Cota parlamentar) e "Sobre os dados", com a parte técnica.
+- **Cores com significado:** vermelho → azul só para o espectro político ("Quem decide"); nos
+  outros gráficos tudo é cinza e só o que a manchete cita aparece em roxo.
+- **Tema claro e escuro**, teclas 1 a 7 e **modo apresentação** (tela cheia, ← →). Ele também
+  funciona no celular.
+
+## Acesso só leitura ao banco
+
+O n8n (para o alerta) e os professores (para conferir os dados) usam usuários que **só leem**:
+
+```powershell
+python -m src.usuario_leitura --usuario leitor_n8n
+python -m src.usuario_leitura --usuario leitor_professores
+```
+
+- **O que o script faz:** cria o usuário (ou troca a senha, se ele já existir) e dá leitura nos
+  schemas `silver`, `gold`, `controle` e `historico`, inclusive nas tabelas criadas depois
+  ([sql/usuario_leitura.sql](sql/usuario_leitura.sql)). Pode rodar de novo sem problema.
+- **Toda transação é só leitura** e cada consulta tem limite de 60 s.
+- **A senha** aparece **uma única vez** no terminal e não é salva em lugar nenhum. Ela vai para o
+  banco já cifrada (SCRAM-SHA-256), e por isso não aparece nem no log do banco.
 
 ## Decisões de tratamento aprovadas (A a F)
 

@@ -28,7 +28,7 @@ permissions:
 jobs:
   rotina:
     runs-on: ubuntu-latest
-    timeout-minutes: 90      # a incremental leva ~3 min; uma carga completa, ~40 min
+    timeout-minutes: 120     # a incremental leva ~20-30 min (com as despesas); uma carga completa, horas: rode localmente
     env:
       # "Hoje" no fuso de Brasília (as datas da API são de Brasília, decisão F).
       # Os horários de carga (timestamptz) continuam corretos em qualquer fuso.

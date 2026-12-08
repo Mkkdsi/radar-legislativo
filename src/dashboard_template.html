@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar Legislativo</title>
+<!-- Gerado por `python -m src.dashboard` a partir de src/dashboard_template.html. Não edite o .html gerado. -->
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --text: #191919; --text-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10); --hover: rgba(11,11,11,0.04);
+  --sim: #257de0; --nao: #ec4647; --neutro: #c2c2c2; --serie: #257de0;
+  --div-neg: #c93a3b; --div-mid: #efefef; --div-pos: #1b64be;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+  --accent-wash: #cce3fd;
+  /* destaque neutro (fora da política) e cinzas de fundo */
+  --destaque: #7445c9; --apagado: #dcdcdc; --apagado2: #a8a8a8;
+  /* espectro político: esquerda (vermelho) -> direita (azul); usado só em "Quem decide" */
+  --g-esq: #b8312f; --g-cesq: #e0907a; --g-cdir: #8fb3de; --g-dir: #3a73b8; --g-dop: #1c3a6b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --text: #efefef; --text-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --hover: rgba(255,255,255,0.05);
+    --sim: #338ced; --nao: #eb6263; --neutro: #5c5c5c; --serie: #338ced;
+    --div-neg: #e24f50; --div-mid: #383838; --div-pos: #3d8ff0;
+    --accent-wash: #0f2f57;
+    --destaque: #a585f0; --apagado: #3a3a3a; --apagado2: #6a6a6a;
+    --g-esq: #e5534f; --g-cesq: #e9a08a; --g-cdir: #9cbde6; --g-dir: #4a8fe6; --g-dop: #2b55a0;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --text: #efefef; --text-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --hover: rgba(255,255,255,0.05);
+  --sim: #338ced; --nao: #eb6263; --neutro: #5c5c5c; --serie: #338ced;
+  --div-neg: #e24f50; --div-mid: #383838; --div-pos: #3d8ff0;
+  --accent-wash: #0f2f57;
+  --destaque: #a585f0; --apagado: #3a3a3a; --apagado2: #6a6a6a;
+  --g-esq: #e5534f; --g-cesq: #e9a08a; --g-cdir: #9cbde6; --g-dir: #4a8fe6; --g-dop: #2b55a0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+.topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 6px; flex-wrap: wrap; }
+h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--text-2); font-size: 13px; }
+.acoes { display: flex; gap: 8px; }
+button, select { font: inherit; color: var(--text); }
+.btn { background: transparent; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 14px; }
+.btn:hover { background: var(--hover); }
+nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; cursor: pointer;
+  color: var(--text-2); white-space: nowrap; font-size: 14px; }
+nav button:hover { color: var(--text); }
+nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--destaque); font-weight: 600; }
+nav .num { font-size: 12px; margin-right: 4px; }
+main.wrap { padding-top: 32px; padding-bottom: 40px; }
+section[hidden] { display: none; }
+/* manchete */
+.rotulo { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); margin: 0 0 6px; }
+.manchete { font-size: 30px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 8px; max-width: 900px; text-wrap: balance; }
+.apoio { font-size: 16px; color: var(--text-2); margin: 0 0 24px; max-width: 820px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+.card-topo { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+.card h3 { font-size: 15px; margin: 0; }
+.info { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--axis); background: none; color: var(--text-2);
+  font-size: 12px; line-height: 1; cursor: help; padding: 0; font-style: italic; font-family: Georgia, serif; }
+.info:hover, .info:focus-visible { color: var(--text); border-color: var(--text-2); }
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 16px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+.tile .v { font-size: 34px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; }
+.tile .l { color: var(--text-2); font-size: 14px; }
+.filtros { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 16px; }
+.filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); max-width: 100%; min-width: 0; }
+select { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; max-width: 100%; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 13px; }
+.chips button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--serie); font-weight: 600; }
+/* mais detalhes */
+details.mais { margin-top: 8px; }
+details.mais > summary { cursor: pointer; color: var(--text-2); font-size: 14px; padding: 8px 0; list-style: none; display: inline-flex; gap: 6px; align-items: center; }
+details.mais > summary::before { content: "+"; display: inline-block; width: 18px; height: 18px; border: 1px solid var(--axis); border-radius: 50%; text-align: center; line-height: 16px; font-size: 13px; }
+details.mais[open] > summary::before { content: "−"; }
+details.mais > summary::-webkit-details-marker { display: none; }
+details.mais[open] > summary { margin-bottom: 8px; }
+details.tab { margin-top: 12px; }
+details.tab summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
+.grade { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.grade .card { margin-bottom: 0; }
+/* legenda */
+.legenda { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); margin: 0 0 12px; }
+.legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.legenda i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+/* barras horizontais */
+.hbar { display: grid; grid-template-columns: minmax(60px, max-content) 1fr minmax(56px, max-content); gap: 7px 12px; align-items: center; font-size: 13px; }
+.hbar .rot { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.hbar .trilho { position: relative; height: 20px; border-left: 1px solid var(--axis); }
+.hbar .barra { display: flex; gap: 2px; height: 100%; }
+.hbar .barra > .seg:last-child { border-radius: 0 4px 4px 0; }
+.hbar .seg { height: 100%; min-width: 2px; outline: none; }
+.hbar .meio { position: absolute; left: 50%; top: -4px; bottom: -4px; border-left: 1px dashed var(--text-2); pointer-events: none; }
+.hbar .val { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.seg:hover, .seg:focus-visible, .heat td.c:hover, .heat td.c:focus-visible { filter: brightness(1.12); box-shadow: 0 0 0 2px var(--text) inset; }
+.eixo50 { display: grid; grid-template-columns: minmax(60px, max-content) 1fr minmax(56px, max-content); gap: 0 12px; font-size: 12px; color: var(--text-2); margin-top: 4px; }
+.eixo50 span:nth-child(2) { text-align: center; }
+/* barras verticais */
+.vbar { display: flex; align-items: flex-end; gap: 12px; height: 240px; border-bottom: 1px solid var(--axis); padding: 0 4px; }
+.vbar .col { flex: 1; display: flex; flex-direction: column-reverse; gap: 2px; height: 100%; }
+.vbar .seg { width: 100%; min-height: 2px; }
+.vbar .col .seg:last-child { border-radius: 4px 4px 0 0; }
+.vbar-rot, .vbar-tot { display: flex; gap: 12px; padding: 4px 4px 0; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.vbar-tot { padding: 0 4px 4px; }
+.vbar-rot span, .vbar-tot span { flex: 1; text-align: center; }
+.vbar-tot span.destaque { color: var(--text); font-weight: 650; }
+/* tabelas */
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--text-2); font-weight: 600; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.rolagem { overflow-x: auto; }
+/* mapa de calor */
+.heat { border-collapse: separate; border-spacing: 3px; width: auto; }
+.heat th { font-size: 12px; text-align: center; border: 0; padding: 4px; white-space: nowrap; }
+.heat th.tema { text-align: right; font-weight: 400; color: var(--text); }
+.heat td { border: 0; padding: 0; height: 30px; min-width: 46px; border-radius: 4px; outline: none; cursor: default; }
+.heat td.vazio { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--grid) 4px 5px); }
+.escala { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); margin: 0 0 12px; flex-wrap: wrap; }
+.escala .grad { width: 160px; height: 10px; border-radius: 3px; }
+/* votação escolhida */
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); }
+.badge i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.desc { color: var(--text-2); font-size: 14px; }
+.pipeline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+.pipeline .etapa { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--page); }
+.pipeline .etapa b { display: block; font-size: 14px; }
+.pipeline .etapa span { color: var(--text-2); font-size: 12px; }
+.pipeline .seta { color: var(--text-2); }
+.barra-mini { display: inline-block; height: 8px; border-radius: 0 3px 3px 0; background: var(--nao); vertical-align: middle; margin-right: 6px; }
+/* parte B (técnica) separada no menu */
+nav button.tecnica { margin-left: 12px; border-left: 1px solid var(--border); padding-left: 16px; }
+/* blocos: esquerda, centro, direita */
+.blocos { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 16px; }
+.bloco { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; }
+.bloco .nome { font-size: 20px; font-weight: 650; margin-bottom: 4px; }
+.bloco .linha { color: var(--text-2); }
+.bloco .linha b { color: var(--text); font-size: 18px; font-variant-numeric: tabular-nums; }
+.bloco .partidos { font-size: 13px; color: var(--text-2); margin-top: 6px; }
+.grupo-titulo { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); margin: 14px 0 8px; }
+.grupo-titulo:first-child { margin-top: 0; }
+.hbar .grupo-titulo { margin: 10px 0 0; }
+.hbar .grupo-titulo:first-child { margin-top: 0; }
+/* listas: exemplos e limitações */
+.base { font-size: 13px; color: var(--text-2); margin: -12px 0 16px; max-width: 900px; }
+.como-ler { font-size: 13px; color: var(--text-2); margin: -8px 0 16px; max-width: 900px; }
+.como-ler b { color: var(--text); }
+.bloco.vazio { border-style: dashed; background: transparent; }
+.bloco.vazio .nome { color: var(--text-2); }
+.exemplos { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+/* quadro "Por que importa" */
+.bussola { display: flex; flex-direction: column; gap: 2px; border-left: 3px solid var(--destaque); background: var(--surface);
+  border-radius: 0 10px 10px 0; padding: 12px 16px; margin: 8px 0 16px; max-width: 900px; font-size: 15px; }
+.bussola b { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
+/* as 3 dores (abertura) */
+.dores { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-bottom: 8px; }
+.dor { text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px;
+  cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.dor:hover, .dor:focus-visible { border-color: var(--destaque); }
+.dor .n { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
+.dor b { font-size: 17px; }
+.dor .achado { font-size: 15px; }
+.dor .ir { font-size: 13px; color: var(--text-2); margin-top: 6px; }
+/* propõe x vota: duas barras finas por tema */
+.hbar .duplo { display: flex; flex-direction: column; gap: 2px; justify-content: center; height: 100%; }
+.hbar .duplo .seg { height: 8px; min-width: 2px; border-radius: 0 3px 3px 0; }
+.hbar .rot.forte { font-weight: 650; }
+/* tooltip */
+#tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.14); max-width: 300px; display: none; }
+#tip .t { color: var(--text-2); font-size: 12px; margin-bottom: 4px; }
+#tip .r { display: flex; align-items: center; gap: 8px; }
+#tip .r i { width: 12px; height: 2px; display: inline-block; }
+#tip .r b { font-variant-numeric: tabular-nums; }
+#tip .txt { max-width: 280px; }
+footer { color: var(--text-2); font-size: 12px; padding: 0 16px 24px; }
+#contador { display: none; }
+/* modo apresentação */
+body.apresentacao { font-size: 17px; }
+body.apresentacao .wrap { max-width: 1280px; }
+body.apresentacao .manchete { font-size: 44px; }
+body.apresentacao .apoio { font-size: 20px; }
+body.apresentacao .tile .v { font-size: 48px; }
+body.apresentacao .tile .l { font-size: 16px; }
+body.apresentacao .hbar { font-size: 15px; gap: 9px 14px; }
+body.apresentacao .hbar .trilho { height: 24px; }
+body.apresentacao .vbar { height: 320px; }
+body.apresentacao .bussola { font-size: 18px; }
+body.apresentacao .dor b { font-size: 20px; }
+body.apresentacao .dor .achado { font-size: 18px; }
+body.apresentacao .bloco .nome { font-size: 26px; }
+body.apresentacao .bloco .linha b { font-size: 24px; }
+body.apresentacao .hbar .duplo .seg { height: 10px; }
+body.apresentacao .vbar-rot, body.apresentacao .vbar-tot { font-size: 14px; }
+body.apresentacao footer, body.apresentacao .sub { display: none; }
+body.apresentacao #contador { display: inline; color: var(--text-2); font-size: 14px; align-self: center; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .manchete { font-size: 24px; }
+  .hbar .rot { max-width: 110px; }
+  .tile .v { font-size: 28px; }
+  .vbar, .vbar-rot, .vbar-tot { gap: 4px; }
+  #btn-apresentar { display: none; }
+  /* propõe x vota: no celular o nome do tema vai inteiro numa linha acima das barras */
+  #pauta-chart, #cota-cat, #cota-dep-cat, #cota-dep-forn { grid-template-columns: 1fr max-content; row-gap: 2px; }
+  #pauta-chart .rot, #cota-cat .rot, #cota-dep-cat .rot, #cota-dep-forn .rot { grid-column: 1 / -1; text-align: left; max-width: none; white-space: normal; margin-top: 6px; }
+}
+/* opção B: linha da média, grade de 100 quadradinhos, cores por bloco */
+.vbar { position: relative; }
+.media { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--text-2); pointer-events: none; }
+.media span { position: absolute; right: 4px; top: -20px; font-size: 12px; color: var(--text-2); background: var(--surface); padding: 0 4px; }
+.waffle { display: grid; grid-template-columns: repeat(10, 22px); gap: 3px; flex: none; }
+.waffle i { width: 22px; height: 22px; border-radius: 4px; display: block; }
+.waffle-linha { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+.waffle-txt p { margin: 0 0 10px; font-size: 16px; max-width: 380px; }
+.waffle-txt b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.bloco { border-top: 4px solid var(--faixa, var(--border)); }
+.bloco.vazio { border-top: 1px dashed var(--border); }
+.espectro { display: flex; margin: 0 0 16px; border-radius: 6px; overflow: hidden; font-size: 12px; font-weight: 600; }
+.espectro span { flex: 1; min-width: 0; padding: 6px 8px; text-align: center; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.espectro span.claro { color: #191919; }
+.espectro span.vazio { background: repeating-linear-gradient(135deg, var(--surface) 0 6px, var(--grid) 6px 8px); color: var(--text-2); }
+body.apresentacao .waffle { grid-template-columns: repeat(10, 28px); }
+body.apresentacao .waffle i { width: 28px; height: 28px; }
+body.apresentacao .waffle-txt p { font-size: 20px; }
+@media (max-width: 600px) {
+  .waffle { grid-template-columns: repeat(10, 18px); }
+  .waffle i { width: 18px; height: 18px; }
+  .espectro { flex-wrap: wrap; font-size: 11px; }
+  .espectro span { flex: 1 1 33%; padding: 6px 4px; }
+}
+@media (forced-colors: active) { .seg { border: 1px solid CanvasText; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="topo">
+      <div>
+        <h1>Radar Legislativo</h1>
+        <div class="sub" id="periodo"></div>
+      </div>
+      <div class="acoes">
+        <span id="contador" aria-live="polite"></span>
+        <button class="btn" id="btn-apresentar" type="button" title="Tela cheia; use ← → para trocar de tela">▶ Apresentar</button>
+        <button class="btn" id="btn-tema" type="button" aria-label="Alternar tema claro/escuro">◐ Tema</button>
+      </div>
+    </div>
+    <nav role="tablist" aria-label="Telas do dashboard" id="abas"></nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section id="t-panorama" role="tabpanel">
+  <p class="rotulo">Panorama</p>
+  <p class="manchete" id="panorama-manchete"></p>
+  <p class="apoio" id="panorama-apoio"></p>
+  <div class="tiles" id="panorama-tiles"></div>
+  <p class="rotulo">O que mais os dados mostram</p>
+  <div class="dores" id="panorama-cards"></div>
+  <p class="bussola"><b>Por que importa</b><span>Aprovar é a regra. O que decide o destino de um projeto é conseguir entrar na pauta de votação.</span></p>
+</section>
+
+<section id="t-prioridades" role="tabpanel" hidden>
+  <p class="rotulo">Prioridades · o que se propõe × o que se vota</p>
+  <p class="manchete" id="prior-manchete"></p>
+  <p class="apoio" id="prior-apoio"></p>
+  <div class="card">
+    <div class="card-topo"><h3>Fatia de cada tema: no que se propõe × no que se vota</h3><span id="pauta-info"></span></div>
+    <div class="legenda" id="pauta-legenda"></div>
+    <div class="hbar" id="pauta-chart"></div>
+    <details class="tab"><summary>Ver tabela</summary><div class="rolagem" id="pauta-tabela"></div></details>
+  </div>
+  <div class="card">
+    <div class="card-topo"><h3 id="exemplos-titulo"></h3></div>
+    <ul class="exemplos" id="exemplos-lista"></ul>
+  </div>
+  <p class="bussola"><b>Por que importa</b><span>Mostra o que a Câmara prioriza na prática, além do discurso, e quais temas ficam para trás.</span></p>
+</section>
+
+<section id="t-calendario" role="tabpanel" hidden>
+  <p class="rotulo">Calendário eleitoral</p>
+  <p class="manchete" id="cal-manchete"></p>
+  <p class="apoio" id="cal-apoio"></p>
+  <div class="card">
+    <div class="card-topo"><h3>Votações por mês</h3><span id="cal-info"></span></div>
+    <div class="vbar-tot" id="cal-tot"></div>
+    <div class="vbar" id="cal-chart"></div>
+    <div class="vbar-rot" id="cal-rot"></div>
+    <details class="tab"><summary>Ver tabela</summary><div class="rolagem" id="cal-tabela"></div></details>
+  </div>
+  <p class="bussola"><b>Por que importa</b><span>O calendário eleitoral pesa: há meses em que quase nada anda e outros em que muita coisa é votada de uma vez.</span></p>
+</section>
+
+<section id="t-transparencia" role="tabpanel" hidden>
+  <p class="rotulo">Transparência</p>
+  <p class="manchete" id="transp-manchete"></p>
+  <p class="apoio" id="transp-apoio"></p>
+  <div class="tiles" id="transp-tiles"></div>
+  <div class="card">
+    <div class="card-topo"><h3 id="waffle-titulo"></h3></div>
+    <div class="waffle-linha"><div class="waffle" id="waffle" role="img"></div><div class="waffle-txt" id="waffle-txt"></div></div>
+  </div>
+  <div class="card">
+    <div class="card-topo"><h3>Votações com o voto de cada deputado registrado</h3><span id="transp-info"></span></div>
+    <div class="legenda" id="transp-legenda"></div>
+    <div class="hbar" id="transp-chart"></div>
+  </div>
+  <p class="bussola"><b>Por que importa</b><span>Na maior parte das decisões, o eleitor não tem como saber como o seu deputado votou.</span></p>
+</section>
+
+<section id="t-decide" role="tabpanel" hidden>
+  <p class="rotulo" id="decide-rotulo">Quem decide</p>
+  <p class="manchete" id="decide-manchete"></p>
+  <p class="apoio" id="decide-apoio"></p>
+  <p class="base" id="decide-base"></p>
+  <p class="como-ler" id="decide-legenda"></p>
+  <div class="espectro" id="espectro" aria-hidden="true"></div>
+  <div class="blocos" id="blocos-cards"></div>
+  <div class="card">
+    <div class="card-topo"><h3>Cada partido: % das votações em que ficou do lado vencedor</h3><span id="lado-info"></span></div>
+    <div class="hbar" id="lado-chart"></div>
+    <details class="tab"><summary>Ver tabela: ideologia, comportamento e federação de cada partido</summary><div class="rolagem" id="partidos-tabela"></div></details>
+  </div>
+  <p class="bussola"><b>Por que importa</b><span>Ter mais cadeiras não garante vencer: quem negocia com o governo voto a voto costuma decidir o resultado.</span></p>
+  <details class="mais">
+    <summary>Mais detalhes: votação por partido, coesão, deputados e votos por tema</summary>
+    <div class="filtros"><label>Escolha a votação nominal<select id="sel-votacao"></select></label></div>
+    <div class="card">
+      <div class="card-topo"><span id="votacao-badge"></span><h3 id="votacao-titulo"></h3><span id="votacao-info"></span></div>
+      <p class="desc" id="votacao-blocos"></p>
+      <div class="legenda" id="votacao-legenda"></div>
+      <div class="hbar" id="votacao-chart"></div>
+      <div class="eixo50"><span></span><span>50%</span><span></span></div>
+      <details class="tab"><summary>Ver tabela</summary><div class="rolagem" id="votacao-tabela"></div></details>
+    </div>
+    <div class="card">
+      <div class="card-topo"><h3>Coesão: % dos votos iguais à maioria do partido</h3><span id="coesao-info"></span></div>
+      <div class="hbar" id="coesao-chart"></div>
+    </div>
+    <div class="card">
+      <div class="card-topo"><h3>Deputados que mais votam contra o partido</h3><span id="dep-info"></span></div>
+      <div class="filtros"><label>Partido<select id="sel-partido"></select></label></div>
+      <div class="rolagem" id="dep-tabela"></div>
+    </div>
+    <div class="card">
+      <div class="card-topo"><h3>% de votos "sim" por tema e partido</h3><span id="heat-info"></span></div>
+      <div class="escala" id="heat-escala"></div>
+      <div class="rolagem"><table class="heat" id="heat"></table></div>
+    </div>
+  </details>
+</section>
+
+<section id="t-cota" role="tabpanel" hidden>
+  <p class="rotulo" id="cota-rotulo">Cota parlamentar</p>
+  <p class="manchete" id="cota-manchete"></p>
+  <p class="apoio" id="cota-apoio"></p>
+  <div class="tiles" id="cota-tiles"></div>
+  <div class="grade">
+    <div class="card">
+      <div class="card-topo"><h3>Em que a cota é gasta</h3><span id="cota-cat-info"></span></div>
+      <div class="hbar" id="cota-cat"></div>
+    </div>
+    <div class="card">
+      <div class="card-topo"><h3>Gasto típico por estado (mediana, R$ por mês)</h3><span id="cota-uf-info"></span></div>
+      <div class="hbar" id="cota-uf"></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="card-topo"><h3>Seu deputado: quanto gasta e com quê</h3><span id="cota-dep-info"></span></div>
+    <div class="filtros"><label>Deputado<select id="sel-cota"></select></label></div>
+    <div class="tiles" id="cota-dep-tiles"></div>
+    <p class="desc" id="cota-dep-nota"></p>
+    <div class="grade">
+      <div><p class="grupo-titulo">Categorias (R$ por mês)</p><div class="hbar" id="cota-dep-cat"></div></div>
+      <div><p class="grupo-titulo">Maiores fornecedores (empresas)</p><div class="hbar" id="cota-dep-forn"></div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-topo"><h3>Gasto total por mês</h3><span id="cota-mes-info"></span></div>
+    <div class="legenda" id="cota-mes-legenda"></div>
+    <div class="vbar-tot" id="cota-mes-tot"></div>
+    <div class="vbar" id="cota-mes"></div>
+    <div class="vbar-rot" id="cota-mes-rot"></div>
+  </div>
+  <p class="bussola"><b>Por que importa</b><span>A cota é dinheiro público com regras claras. Comparar cada deputado com os colegas do mesmo estado mostra quem gasta muito acima ou abaixo do padrão, sem a distorção da distância até Brasília.</span></p>
+</section>
+
+<section id="t-dados" role="tabpanel" hidden>
+  <p class="rotulo">Sobre os dados · bastidores técnicos</p>
+  <p class="manchete" id="dados-manchete"></p>
+  <p class="apoio" id="dados-apoio"></p>
+  <div class="tiles" id="ia-tiles"></div>
+  <div class="card">
+    <div class="card-topo"><h3>Revisão manual de uma amostra dos temas dados pela IA</h3><span id="rev-info"></span></div>
+    <div class="hbar" id="rev-chart"></div>
+  </div>
+  <div class="card">
+    <div class="card-topo"><h3>Como os dados chegam aqui</h3><span id="pipe-info"></span></div>
+    <div class="pipeline" id="pipe"></div>
+  </div>
+  <div class="card">
+    <div class="card-topo"><h3>Limitações</h3></div>
+    <ul class="exemplos" id="limites"></ul>
+  </div>
+  <details class="mais">
+    <summary>Mais detalhes: concordância com a Câmara, confiança e origem do tema</summary>
+    <div class="grade">
+      <div class="card"><div class="card-topo"><h3>Concordância com a Câmara</h3><span id="conc-info"></span></div><div class="hbar" id="conc-chart"></div></div>
+      <div class="card"><div class="card-topo"><h3>Confiança informada pela IA</h3><span id="conf-info"></span></div><div class="hbar" id="conf-chart"></div></div>
+      <div class="card"><div class="card-topo"><h3>Origem do tema</h3><span id="origem-info"></span></div><div class="hbar" id="origem-chart"></div></div>
+    </div>
+  </details>
+</section>
+
+</main>
+<footer class="wrap" id="rodape"></footer>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const D = /*__DADOS__*/;
+
+// ---------- utilidades ----------
+const fmt = n => n == null ? "—" : Number(n).toLocaleString("pt-BR");
+const fmtPct = (n, casas = 1) => n == null ? "—" : Number(n).toLocaleString("pt-BR", {minimumFractionDigits: casas, maximumFractionDigits: casas}) + "%";
+const dataBR = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "—";
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const MESES_LONGOS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const mesBR = am => MESES[+am.slice(5, 7) - 1] + "/" + am.slice(2, 4);
+const listaBR = xs => xs.length <= 1 ? (xs[0] || "") : xs.slice(0, -1).join(", ") + " e " + xs[xs.length - 1];
+const cor = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function el(tag, attrs, ...filhos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "style") e.style.cssText = v; else if (k === "class") e.className = v; else e.setAttribute(k, v);
+  }
+  for (const f of filhos) if (f != null) e.append(f instanceof Node ? f : document.createTextNode(String(f)));
+  return e;
+}
+const $ = id => document.getElementById(id);
+const limpar = id => { const e = $(id); e.replaceChildren(); return e; };
+const texto = (id, t) => { $(id).textContent = t; };
+
+// ---------- tooltip (sempre textContent, nunca innerHTML) ----------
+const tip = $("tip");
+function posicionar(ev) {
+  const r = ev.currentTarget.getBoundingClientRect();
+  const teclado = ev.type === "focus";
+  const x = teclado ? r.left + r.width / 2 : ev.clientX, y = teclado ? r.top : ev.clientY;
+  tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x + 12)) + "px";
+  tip.style.top = (y - h - 12 < 8 ? y + 18 : y - h - 12) + "px";
+}
+const esconderTip = () => { tip.style.display = "none"; };
+function ligarTip(e, preencher, rotuloAcessivel) {
+  e.tabIndex = 0;
+  const f = ev => { preencher(); posicionar(ev); };
+  e.addEventListener("pointermove", f); e.addEventListener("focus", f);
+  e.addEventListener("pointerleave", esconderTip); e.addEventListener("blur", esconderTip);
+  e.setAttribute("aria-label", rotuloAcessivel);
+  return e;
+}
+function comTip(e, titulo, linhas) {
+  return ligarTip(e, () => tip.replaceChildren(el("div", {class: "t"}, titulo),
+    ...linhas.map(([nome, valor, c]) => el("div", {class: "r"}, c ? el("i", {style: "background:" + c}) : null, el("b", {}, valor), nome)))
+  , titulo + ": " + linhas.map(l => l[0] + " " + l[1]).join(", "));
+}
+// ⓘ: as explicações ficam escondidas até passar o mouse (ou focar com Tab)
+function info(id, explicacao) {
+  const b = el("button", {class: "info", type: "button"}, "i");
+  limpar(id).append(ligarTip(b, () => tip.replaceChildren(el("div", {class: "txt"}, explicacao)), "Explicação: " + explicacao));
+}
+
+function legenda(id, itens) {
+  const c = limpar(id);
+  for (const [nome, v] of itens) c.append(el("span", {}, el("i", {style: "background:var(" + v + ")"}), nome));
+}
+function tabela(id, colunas, linhas) {
+  const t = el("table");
+  t.append(el("thead", {}, el("tr", {}, ...colunas.map(([_, nome, n]) => el("th", {class: n ? "n" : ""}, nome)))));
+  const tb = el("tbody");
+  for (const l of linhas) tb.append(el("tr", {}, ...colunas.map(([k, _, n]) => el("td", {class: n ? "n" : ""}, l[k]))));
+  t.append(tb);
+  limpar(id).append(t);
+}
+// Barras horizontais. linhas: [{rotulo, partes:[{nome, valor, var, texto?}], fim}]. max = valor que enche o trilho.
+function barras(id, linhas, {max, meio} = {}) {
+  const c = limpar(id);
+  max = max || Math.max(1, ...linhas.filter(l => l.partes).map(l => l.partes.reduce((s, p) => s + p.valor, 0)));
+  for (const l of linhas) {
+    if (l.titulo) { c.append(el("p", {class: "grupo-titulo", style: "grid-column:1/-1"}, l.titulo)); continue; }  // linha de título de grupo
+    const total = l.partes.reduce((s, p) => s + p.valor, 0);
+    const barra = el("div", {class: "barra", style: `width:${100 * total / max}%`});
+    for (const p of l.partes.filter(p => p.valor > 0)) {
+      barra.append(comTip(el("div", {class: "seg", style: `flex:${p.valor} 1 0;background:var(${p.var})`}), l.rotulo,
+        l.partes.map(q => [q.nome, q.texto || fmt(q.valor), "var(" + q.var + ")"])));
+    }
+    const trilho = el("div", {class: "trilho"}, barra, meio ? el("div", {class: "meio"}) : null);
+    c.append(el("div", {class: "rot", title: l.rotulo}, l.rotulo), trilho, el("div", {class: "val"}, l.fim));
+  }
+}
+function tiles(id, itens) {
+  const c = limpar(id);
+  for (const [v, l] of itens) c.append(el("div", {class: "tile"}, el("div", {class: "v"}, v), el("div", {class: "l"}, l)));
+}
+
+// ---------- abas, teclado, tema, apresentação ----------
+// Parte A (para o leitor): 5 telas de insights. Parte B: a tela técnica, separada no menu.
+const ABAS = [["panorama", "Panorama"], ["prioridades", "Prioridades"], ["calendario", "Calendário eleitoral"],
+              ["transparencia", "Transparência"], ["decide", "Quem decide"], ["cota", "Cota parlamentar"], ["dados", "Sobre os dados"]];
+const ABA_TECNICA = "dados";
+let abaAtual = 0;
+function abrirAba(i) {
+  abaAtual = (i + ABAS.length) % ABAS.length;
+  ABAS.forEach(([a], j) => { $("t-" + a).hidden = j !== abaAtual; $("aba-" + a).setAttribute("aria-selected", j === abaAtual); });
+  texto("contador", (abaAtual + 1) + " / " + ABAS.length);
+  try { history.replaceState(null, "", "#" + ABAS[abaAtual][0]); } catch (e) {}
+  esconderTip();
+  window.scrollTo(0, 0);
+}
+ABAS.forEach(([id, nome], i) => {
+  const b = el("button", {role: "tab", id: "aba-" + id, "aria-controls": "t-" + id, type: "button", class: id === ABA_TECNICA ? "tecnica" : ""},
+    el("span", {class: "num"}, i + 1), nome);
+  b.addEventListener("click", () => abrirAba(i));
+  $("abas").append(b);
+});
+document.addEventListener("keydown", ev => {
+  if (["SELECT", "INPUT"].includes(ev.target.tagName) || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+  if (ev.key === "ArrowRight" || ev.key === "PageDown") { abrirAba(abaAtual + 1); ev.preventDefault(); }
+  else if (ev.key === "ArrowLeft" || ev.key === "PageUp") { abrirAba(abaAtual - 1); ev.preventDefault(); }
+  else if (/^[1-9]$/.test(ev.key) && +ev.key <= ABAS.length) abrirAba(+ev.key - 1);
+});
+$("btn-tema").addEventListener("click", () => {
+  const raiz = document.documentElement;
+  const escuro = raiz.dataset.theme ? raiz.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  raiz.dataset.theme = escuro ? "light" : "dark";
+  try { localStorage.setItem("radar-tema", raiz.dataset.theme); } catch (e) {}
+  desenharCalor();  // o mapa de calor calcula as cores em JS
+});
+try { const t = localStorage.getItem("radar-tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+$("btn-apresentar").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => document.body.classList.toggle("apresentacao"));
+  else document.body.classList.toggle("apresentacao");
+});
+document.addEventListener("fullscreenchange", () => {
+  const ligado = !!document.fullscreenElement;
+  document.body.classList.toggle("apresentacao", ligado);
+  texto("btn-apresentar", ligado ? "✕ Sair" : "▶ Apresentar");
+});
+
+// ---------- dados e textos de apoio ----------
+const R = D.resumo, IA = D.ia, REV = D.ia.revisao, P = D.pauta, T = D.transparencia;
+texto("periodo", `Câmara dos Deputados · ${dataBR(R.inicio)} a ${dataBR(R.fim)} · atualizado em ${D.gerado_em}`);
+texto("rodape", `Fonte: API de Dados Abertos da Câmara dos Deputados. Temas: classificação automática por IA (${IA.modelo}), sujeita a erros. ` +
+  `Posição política dos partidos: ${D.fonte_posicao}. Todos os números são calculados a partir da camada gold. Gerado por python -m src.dashboard em ${D.gerado_em}.`);
+const pct0 = n => fmtPct(n, 0);
+// R$ 502,6 milhões / R$ 41,9 mil / R$ 850
+const fmtReais = v => v == null ? "—" : Math.abs(v) >= 1e6 ? "R$ " + (v / 1e6).toLocaleString("pt-BR", {maximumFractionDigits: 1}) + " milhões"
+  : Math.abs(v) >= 1e3 ? "R$ " + (v / 1e3).toLocaleString("pt-BR", {maximumFractionDigits: 1}) + " mil" : "R$ " + Math.round(v).toLocaleString("pt-BR");
+const aspas = t => "“" + t + "”";
+const maiuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
+const mesLongo = am => MESES_LONGOS[+am.slice(5, 7) - 1];
+const lado = p => p.sim + p.nao === 0 ? null : (p.sim >= p.nao ? "sim" : "nao");
+// Nome de um bloco numa frase: "Direita · oposição" -> "a direita de oposição"
+const ARTIGO = {"Esquerda": "a esquerda", "Centro-esquerda": "o centro-esquerda", "Centro": "o centro",
+                "Centro-direita": "o centro-direita", "Direita": "a direita", "Fora da pesquisa": "os partidos fora da pesquisa"};
+const COMPORT = {"base do governo": "governista", "independente": "independente", "oposição": "de oposição", "dados insuficientes": "sem dados"};
+const nomeBloco = b => { const [g, c] = b.split(" · "); const a = ARTIGO[g] || g.toLowerCase(); return c ? `${a} ${COMPORT[c] || c}` : a; };
+// Cor de cada bloco no espectro esquerda -> direita. Bloco dividido pelo comportamento:
+// "oposição" ganha o tom mais escuro; os demais usam a cor do grupo ideológico.
+const COR_GRUPO = {"Esquerda": "--g-esq", "Centro-esquerda": "--g-cesq", "Centro-direita": "--g-cdir", "Direita": "--g-dir"};
+const corBloco = b => { const [g, comp] = b.split(" · "); return comp === "oposição" && g === "Direita" ? "--g-dop" : (COR_GRUPO[g] || "--apagado2"); };
+const ABREV = {"Esquerda": "esq.", "Centro-esquerda": "c.-esq.", "Centro-direita": "c.-dir.", "Direita": "dir."};
+const comGrupo = s => D.grupo_partido[s] && ABREV[D.grupo_partido[s]] ? `${s} (${ABREV[D.grupo_partido[s]]})` : s;
+
+// Manchetes (todas calculadas): usadas na própria tela e nos cartões do panorama
+const totalAprov = D.meses.reduce((s, m) => s + m.aprovadas, 0);
+const totalRejeit = D.meses.reduce((s, m) => s + m.rejeitadas, 0);
+const fechados = D.meses.slice(0, -1);  // o último mês ainda está em andamento
+const mesMin = fechados.length ? fechados.reduce((a, m) => m.votacoes < a.votacoes ? m : a) : null;
+const mesPico = D.meses.reduce((a, m) => m.votacoes > a.votacoes ? m : a, D.meses[0]);
+const mesAno = am => `${mesLongo(am)} de ${am.slice(0, 4)}`;
+// Calendário: com mais de 1 ano de dados, compara o mês da eleição com o MESMO mês do ano
+// anterior (comparar com o mês mais fraco pegaria o recesso de janeiro, não a eleição).
+const mesEleicao = D.meses.find(m => m.ano_mes === D.mes_eleicao);
+const mesAnoAntes = mesEleicao ? D.meses.find(m => m.ano_mes === (+D.mes_eleicao.slice(0, 4) - 1) + D.mes_eleicao.slice(4)) : null;
+const comparaEleicao = mesEleicao && mesAnoAntes && mesEleicao.votacoes < mesAnoAntes.votacoes;
+const destaquesCal = comparaEleicao ? [mesEleicao, mesAnoAntes, mesPico] : [mesMin, mesPico];
+const QD = D.quem_decide, QB = QD.base;
+const BL = QD.blocos.filter(b => b.votacoes && !b.grupo.startsWith("Fora da pesquisa"));
+const porVitoria = BL.slice().sort((a, b) => b.pct_lado_vencedor - a.pct_lado_vencedor);
+const vence = porVitoria[0], perde = porVitoria[porVitoria.length - 1];
+const unido = BL.slice().sort((a, b) => b.uniao - a.uniao);
+const resumoPartidos = ps => ps.length <= 3 ? listaBR(ps) : ps.slice(0, 3).join(", ") + " e outros";
+
+const H = {
+  prioridades: P.mais && P.menos
+    ? `A Câmara votou ${fmt(P.mais.votadas)} projetos de ${aspas(P.mais.tema)} e só ${fmt(P.menos.votadas)} de ${aspas(P.menos.tema)}`
+    : "O que se propõe × o que se vota, por tema",
+  calendario: comparaEleicao
+    ? `Em ${mesAno(mesEleicao.ano_mes)}, mês da eleição, a Câmara fez ${fmt(mesEleicao.votacoes)} votações, ${pct0(100 * (1 - mesEleicao.votacoes / mesAnoAntes.votacoes))} menos que em ${mesAno(mesAnoAntes.ano_mes)} (${fmt(mesAnoAntes.votacoes)})`
+    : mesMin
+    ? `Em ${mesLongo(mesMin.ano_mes)}${mesMin.ano_mes === D.mes_eleicao ? ", mês da eleição," : ""} a Câmara quase parou: ${fmt(mesMin.votacoes)} votações. Em ${mesLongo(mesPico.ano_mes)}, foram ${fmt(mesPico.votacoes)}`
+    : `${maiuscula(mesLongo(mesPico.ano_mes))} foi o mês com mais votações: ${fmt(mesPico.votacoes)}`,
+  transparencia: `Em ${fmtPct(100 - T.pct_nominais)} das votações, não há registro de como o seu deputado votou`,
+  decide: vence && perde && vence !== perde
+    ? `${maiuscula(nomeBloco(vence.grupo))} vence ${pct0(vence.pct_lado_vencedor)} das votações; ${nomeBloco(perde.grupo)} (${resumoPartidos(perde.partidos)}), só ${pct0(perde.pct_lado_vencedor)}`
+    : "Quem decide as votações",
+  cota: D.cota && D.cota.categorias.length
+    ? `Em ${D.cota.mensal.length} meses, os deputados usaram ${fmtReais(D.cota.total)} da cota parlamentar; só ${D.cota.categorias[0].categoria.toLowerCase()} levou ${pct0(D.cota.categorias[0].pct)}`
+    : null,
+};
+
+// ---------- 1. panorama ----------
+(function () {
+  texto("panorama-manchete", `De ${R.inicio.slice(0, 4) === R.fim.slice(0, 4) ? mesLongo(R.inicio) : mesAno(R.inicio)} a ${mesAno(R.fim)}, a Câmara fez ${fmt(T.votacoes)} votações e aprovou ${pct0(100 * totalAprov / T.votacoes)} delas`);
+  texto("panorama-apoio", `Só ${fmt(totalRejeit)} foram rejeitadas. Quase tudo o que chega a voto passa: o filtro de verdade é o que entra na pauta. Atenção: cada votação é uma etapa (parecer de comissão, requerimento, emenda, Plenário), não a aprovação final de uma lei.`);
+  tiles("panorama-tiles", [
+    [fmt(T.votacoes), "votações acompanhadas"],
+    [fmtPct(100 * totalAprov / T.votacoes), "terminaram aprovadas"],
+    [fmt(R.deputados_votaram), "deputados com voto registrado"],
+  ]);
+  const c = limpar("panorama-cards");
+  [["prioridades", "Prioridades"], ["calendario", "Calendário eleitoral"], ["transparencia", "Transparência"], ["decide", "Quem decide"], ["cota", "Cota parlamentar"]].filter(([id]) => H[id]).forEach(([id, nome]) => {
+    const b = el("button", {class: "dor", type: "button"}, el("span", {class: "n"}, nome), el("span", {class: "achado"}, H[id]), el("span", {class: "ir"}, "Ver tela →"));
+    b.addEventListener("click", () => abrirAba(ABAS.findIndex(a => a[0] === id)));
+    c.append(b);
+  });
+})();
+
+// ---------- 2. prioridades: o que se propõe × o que se vota ----------
+(function () {
+  texto("prior-manchete", H.prioridades);
+  if (P.mais && P.menos) {
+    const mais = P.menos.apresentadas > P.mais.apresentadas
+      ? `Mesmo com mais propostas (${fmt(P.menos.apresentadas)} contra ${fmt(P.mais.apresentadas)}), ${aspas(P.menos.tema)} teve menos projetos votados. `
+      : "";
+    texto("prior-apoio", mais + `${aspas(P.mais.tema)} é ${pct0(P.mais.pct_apresentadas)} do que se propõe e ${pct0(P.mais.pct_votadas)} do que se vota.`);
+  }
+  info("pauta-info", `Projetos de lei (PL, PLP, PEC e MPV) com tema dado pela IA. "Propõe": apresentados no período (${fmt(P.total_apresentadas)}). "Vota": tiveram pelo menos uma votação no período, em comissão ou no Plenário, mesmo que apresentados antes (${fmt(P.total_votadas)}); a tramitação leva anos, então só ${fmt(P.apresentadas_e_votadas)} dos apresentados no período já foram votados. Ordem: do tema que mais ganha espaço na votação ao que mais perde. A manchete só considera temas com pelo menos ${fmt(P.minimo)} propostas.`);
+  legenda("pauta-legenda", [["% do que se propõe", "--apagado"], ["% do que se vota", "--apagado2"], ["temas da manchete (% do que se vota)", "--destaque"]]);
+  const c = limpar("pauta-chart");
+  const max = Math.max(1, ...P.temas.map(t => Math.max(t.pct_apresentadas || 0, t.pct_votadas || 0)));
+  for (const t of P.temas) {
+    const destaque = (P.mais && t.tema === P.mais.tema) || (P.menos && t.tema === P.menos.tema);
+    const corVota = destaque ? "--destaque" : "--apagado2";
+    const duplo = el("div", {class: "duplo"},
+      el("div", {class: "seg", style: `width:${100 * (t.pct_apresentadas || 0) / max}%;background:var(--apagado)`}),
+      el("div", {class: "seg", style: `width:${100 * (t.pct_votadas || 0) / max}%;background:var(${corVota})`}));
+    c.append(el("div", {class: "rot" + (destaque ? " forte" : ""), title: t.tema}, t.tema),
+      comTip(el("div", {class: "trilho"}, duplo), t.tema, [
+        ["do que se propõe (" + fmt(t.apresentadas) + " projetos)", fmtPct(t.pct_apresentadas), "var(--apagado)"],
+        ["do que se vota (" + fmt(t.votadas) + " projetos)", fmtPct(t.pct_votadas), `var(${corVota})`],
+        ["chegaram ao Plenário", fmt(t.no_plenario), null]]),
+      el("div", {class: "val"}, `${fmtPct(t.pct_apresentadas)} → ${fmtPct(t.pct_votadas)}`));
+  }
+  tabela("pauta-tabela", [["tema", "Tema"], ["a", "Apresentados", 1], ["pa", "% propõe", 1], ["v", "Votados", 1], ["pv", "% vota", 1], ["pl", "No Plenário", 1]],
+    P.temas.map(t => ({tema: t.tema, a: fmt(t.apresentadas), pa: fmtPct(t.pct_apresentadas), v: fmt(t.votadas), pv: fmtPct(t.pct_votadas), pl: fmt(t.no_plenario)})));
+  const ex = P.mais ? D.exemplos.filter(e => e.tema === P.mais.tema) : [];
+  texto("exemplos-titulo", P.mais ? `Exemplos de projetos de ${aspas(P.mais.tema)} votados recentemente` : "Exemplos");
+  const ul = limpar("exemplos-lista");
+  for (const e of ex) ul.append(el("li", {}, el("b", {}, e.identificacao), " · " + e.ementa));
+})();
+
+// ---------- 3. calendário eleitoral ----------
+(function () {
+  texto("cal-manchete", H.calendario);
+  const media = T.votacoes / D.meses.length;
+  texto("cal-apoio", `${maiuscula(mesAno(mesPico.ano_mes))}${mesEleicao && mesPico.ano_mes > D.mes_eleicao ? ", logo depois da eleição," : ""} foi o mês com mais votações: teve ${pct0(100 * mesPico.votacoes / T.votacoes)} de todas as votações do período, ${(mesPico.votacoes / media).toLocaleString("pt-BR", {maximumFractionDigits: 1})}× a média mensal (${fmt(Math.round(media))}).`);
+  info("cal-info", `Todas as votações (em comissões e no Plenário). As eleições gerais foram em outubro de 2026 (1º turno em 04/10). O último mês ainda está em andamento e não entra na comparação.`);
+  const max = Math.max(...D.meses.map(m => m.votacoes));
+  const ch = limpar("cal-chart"), rot = limpar("cal-rot"), tot = limpar("cal-tot");
+  for (const m of D.meses) {
+    const col = el("div", {class: "col"});
+    const c = destaquesCal.includes(m) ? "--destaque" : "--apagado2";
+    col.append(comTip(el("div", {class: "seg", style: `height:${100 * m.votacoes / max}%;background:var(${c})`}),
+      maiuscula(mesLongo(m.ano_mes)) + (m.ano_mes === D.mes_eleicao ? " (eleição)" : ""),
+      [["votações", fmt(m.votacoes), `var(${c})`], ["aprovadas", fmt(m.aprovadas), null], ["nominais", fmt(m.nominais), null]]));
+    ch.append(col);
+    // muitos meses (2 anos): nome a cada 3 meses e número só nos destaques, para não amontoar
+    const muitos = D.meses.length > 12, i = D.meses.indexOf(m), dest = destaquesCal.includes(m);
+    rot.append(el("span", {}, !muitos || dest || i % 3 === 0 ? mesBR(m.ano_mes) + (m.ano_mes === D.mes_eleicao && !muitos ? " · eleição" : "") : ""));
+    tot.append(el("span", {class: dest ? "destaque" : ""}, !muitos || dest ? fmt(m.votacoes) : ""));
+  }
+  ch.append(el("div", {class: "media", style: `bottom:${100 * media / max}%`}, el("span", {}, "média mensal: " + fmt(Math.round(media)))));
+  tabela("cal-tabela", [["mes", "Mês"], ["votacoes", "Votações", 1], ["aprovadas", "Aprovadas", 1], ["rejeitadas", "Rejeitadas", 1], ["nominais", "Nominais", 1]],
+    D.meses.map(m => ({mes: mesBR(m.ano_mes), votacoes: fmt(m.votacoes), aprovadas: fmt(m.aprovadas), rejeitadas: fmt(m.rejeitadas), nominais: fmt(m.nominais)})));
+})();
+
+// ---------- 4. transparência ----------
+(function () {
+  texto("transp-manchete", H.transparencia);
+  texto("transp-apoio", `Só ${fmt(T.nominais)} das ${fmt(T.votacoes)} votações foram nominais, com o voto de cada deputado no painel. As outras foram simbólicas: o presidente anuncia o resultado sem registrar quem votou como.`);
+  tiles("transp-tiles", [
+    [fmt(T.nominais), "votações nominais no período"],
+    [fmtPct(T.pct_plenario_nominais), `das votações do Plenário (${fmt(T.plenario_nominais)} de ${fmt(T.plenario)})`],
+    [fmtPct(T.pct_aprovadas_simbolicas), "das votações aprovadas sem registro nominal"],
+  ]);
+  info("transp-info", "Simbólica: o presidente pede que quem é a favor permaneça como está, olha o plenário e anuncia o resultado; fica registrado só o resultado. É a forma usada na maioria das votações, sobretudo nas comissões. Nominal: cada deputado vota no painel eletrônico e o voto fica público, com nome e partido. Acontece quando a regra exige um número mínimo de votos (PEC: 3/5 dos deputados; projeto de lei complementar: maioria absoluta) ou quando um líder pede verificação da votação simbólica. Só as nominais permitem saber como cada deputado e cada partido votou.");
+  texto("waffle-titulo", `Cada quadrado = 1% das ${fmt(T.votacoes)} votações`);
+  const nQ = Math.min(100, Math.max(T.nominais ? 1 : 0, Math.round(T.pct_nominais)));
+  const w = limpar("waffle");
+  for (let i = 0; i < 100; i++) w.append(el("i", {style: `background:var(${i < nQ ? "--destaque" : "--apagado"})`}));
+  w.setAttribute("aria-label", `${fmtPct(T.pct_nominais)} das votações com o voto de cada deputado registrado`);
+  limpar("waffle-txt").append(
+    el("p", {}, el("b", {style: "color:var(--destaque)"}, fmtPct(T.pct_nominais)), ` com o voto de cada deputado registrado (${fmt(T.nominais)} votações)`),
+    el("p", {}, el("b", {}, fmtPct(100 - T.pct_nominais)), " só com o resultado: não se sabe quem votou como"));
+  legenda("transp-legenda", [["Com o voto de cada deputado", "--destaque"], ["Sem registro individual", "--apagado"]]);
+  const com = T.votacoes - T.plenario, comNom = T.nominais - T.plenario_nominais;
+  barras("transp-chart", [["Plenário", T.plenario_nominais, T.plenario], ["Comissões", comNom, com], ["Todas", T.nominais, T.votacoes]].map(([n, nom, tot]) =>
+    ({rotulo: n, fim: fmtPct(100 * nom / tot),
+      partes: [{nome: "Nominais", valor: 100 * nom / tot, texto: fmt(nom), var: "--destaque"},
+               {nome: "Sem registro individual", valor: 100 * (tot - nom) / tot, texto: fmt(tot - nom), var: "--apagado"}]})), {max: 100});
+})();
+
+// ---------- 5. quem decide: ideologia (especialistas) + comportamento (voto) ----------
+(function () {
+  texto("decide-manchete", H.decide);
+  const anos = QB.inicio && QB.fim ? Math.round((new Date(QB.fim) - new Date(QB.inicio)) / 3.15576e10) : 0;
+  const periodoTxt = anos >= 1 ? `últimos ${anos} ${anos > 1 ? "anos" : "ano"}` : "últimos 180 dias";
+  texto("decide-rotulo", `Quem decide · ${QB.orgao}, ${periodoTxt}`);
+  const totDeps = QD.partidos.reduce((s, p) => s + p.deputados, 0);
+  const depsComp = c => QD.partidos.filter(p => p.comportamento === c).reduce((s, p) => s + p.deputados, 0);
+  const partes = [];
+  if (totDeps && depsComp("Independente")) partes.push(`Os partidos independentes, que negociam com o governo voto a voto, somam ${pct0(100 * depsComp("Independente") / totDeps)} dos deputados.`);
+  if (unido.length >= 2) partes.push(`${maiuscula(nomeBloco(unido[0].grupo))} é o bloco mais unido (${pct0(unido[0].uniao)} dos votos juntos); ${nomeBloco(unido[unido.length - 1].grupo)}, o mais dividido (${pct0(unido[unido.length - 1].uniao)}).`);
+  texto("decide-apoio", partes.join(" "));
+  texto("decide-base", `Base: ${fmt(QB.nominais)} votações nominais ${QB.fonte === "historico" ? "do Plenário" : ""} de ${dataBR(QB.inicio)} a ${dataBR(QB.fim)}, ${fmt(QB.com_resultado)} delas com resultado. ` +
+    "Só as votações nominais mostram o voto de cada partido." +
+    " O tamanho de cada bloco é o dos deputados com voto registrado no período do painel.");
+  const mesAno = iso => iso ? MESES[+iso.slice(5, 7) - 1] + "/" + iso.slice(0, 4) : "—";
+  limpar("decide-legenda").append(el("b", {}, "Como ler: "),
+    `posição ideológica = nota dada por cientistas políticos em 2022 (0 = esquerda, 10 = direita). Comportamento = quanto o partido votou como o governo orientou no Plenário, de ${mesAno(QB.inicio)} a ${mesAno(QB.fim)}. Um mede o que o partido defende; o outro, como vota.`);
+
+  // cartões, com a faixa de centro (vazia) no lugar dela; cada bloco com a cor do espectro
+  const c = limpar("blocos-cards"), faixa = limpar("espectro");
+  const CLAROS = ["--g-cesq", "--g-cdir"];
+  const curto = g => g.replace("Centro-esquerda", "Centro-esq.").replace("Centro-direita", "Centro-dir.").replace(" · ", " ");
+  const naFaixa = (nome, cv, classe) => faixa.append(el("span", {class: classe || (CLAROS.includes(cv) ? "claro" : ""), style: cv ? `background:var(${cv})` : ""}, nome));
+  const idx = g => ["Esquerda", "Centro-esquerda", "Centro", "Centro-direita", "Direita"].indexOf(g.split(" · ")[0]);
+  let centroPosto = false;
+  const centroVazio = () => (naFaixa("Centro (vazio)", null, "vazio"), el("div", {class: "bloco vazio"}, el("div", {class: "nome"}, "Centro"),
+    el("div", {class: "linha"}, "Nenhum partido"), el("div", {class: "partidos"}, "Nota de 4,5 a 5,5 na pesquisa: a faixa ficou vazia, o principal achado do artigo.")));
+  for (const b of BL) {
+    if (!centroPosto && idx(b.grupo) > 2) { c.append(centroVazio()); centroPosto = true; }
+    naFaixa(curto(b.grupo), corBloco(b.grupo));
+    c.append(el("div", {class: "bloco", style: `--faixa:var(${corBloco(b.grupo)})`},
+      el("div", {class: "nome"}, b.grupo),
+      el("div", {class: "linha"}, el("b", {}, fmt(b.deputados)), ` deputados (${pct0(b.pct_deputados)})`),
+      el("div", {class: "linha"}, el("b", {}, pct0(b.pct_lado_vencedor)), " do lado vencedor"),
+      el("div", {class: "linha"}, el("b", {}, pct0(b.uniao)), " dos votos juntos"),
+      el("div", {class: "partidos"}, b.partidos.join(", "))));
+  }
+  if (!centroPosto) c.append(centroVazio());
+
+  const R = QD.regras;
+  info("lado-info", `Lado vencedor: em cada votação nominal com resultado, vemos se a maioria do partido (ou do bloco) votou como o resultado final. Só votações em que o partido teve pelo menos ${D.limites.min_votos_lado} votos sim/não, e partidos com pelo menos ${D.limites.min_votacoes_lado} votações. ` +
+    `Ideologia: média de 2022 em ${D.fonte_posicao}; faixas do artigo: esquerda até 3, centro-esquerda até 4,49, centro de 4,5 a 5,5 (vazio), centro-direita até 7, direita acima de 7. ` +
+    `Comportamento (governismo): % dos votos sim/não dos deputados do partido iguais à orientação do Governo, em ${fmt(QB.votacoes_orientadas)} votações em que o Governo orientou Sim ou Não. Base do governo: ${fmt(R.corte_base)}% ou mais; oposição: menos de ${fmt(R.corte_oposicao)}%; entre os dois, independente; menos de ${fmt(R.min_votos)} votos: dados insuficientes. ` +
+    `Um grupo ideológico só é dividido quando os partidos dele votam de formas diferentes. Deputados: quem votou em alguma votação nominal do período do painel.`);
+  const lv = QD.lado_vencedor;
+  const perfil = Object.fromEntries(QD.partidos.map(p => [p.sigla, p]));
+  const linhas = [];
+  for (const b of BL) {
+    const lista = lv.filter(p => p.grupo === b.grupo);
+    if (!lista.length) continue;
+    linhas.push({titulo: b.grupo}, ...lista.map(p => {
+      const pf = perfil[p.sigla] || {};
+      return {rotulo: p.sigla, fim: pct0(p.pct),
+        partes: [{nome: "do lado vencedor", valor: Number(p.pct), texto: fmtPct(p.pct) + " de " + fmt(p.votacoes) + " votações" +
+          (pf.governismo != null ? ` · votou com o governo em ${pct0(pf.governismo)}` : ""), var: corBloco(b.grupo)}]};
+    }));
+  }
+  barras("lado-chart", linhas, {max: 100});
+  tabela("partidos-tabela", [["sigla", "Partido"], ["fed", "Federação"], ["nota", "Nota 2022", 1], ["ideo", "Ideologia"], ["gov", "Com o governo", 1], ["comp", "Comportamento"], ["lado", "Lado vencedor", 1], ["deps", "Deputados hoje", 1]],
+    QD.partidos.filter(p => p.deputados || p.votacoes_lado).map(p => ({sigla: p.sigla, fed: p.federacao || "—",
+      nota: p.nota != null ? p.nota.toLocaleString("pt-BR", {minimumFractionDigits: 2}) : "—",
+      ideo: p.grupo + (p.fora_da_pesquisa ? ` (${p.fora_da_pesquisa})` : ""),
+      gov: p.governismo != null ? fmtPct(p.governismo) : "—", comp: p.comportamento,
+      lado: p.pct_lado_vencedor != null ? fmtPct(p.pct_lado_vencedor) : "—", deps: fmt(p.deputados)})));
+})();
+
+// votação por partido (em "Mais detalhes")
+const MIN_VOTOS_PARTIDO = 5;  // partidos com menos votos nesta votação vão para "Outros"
+const selV = $("sel-votacao");
+const resultadoTxt = a => a === true ? "aprovada" : a === false ? "rejeitada" : "sem resultado";
+D.nominais.forEach((v, i) => {
+  const d = (v.descricao || "").replace(/\s+/g, " ");
+  selV.append(el("option", {value: i}, `${dataBR(v.data)} · ${v.identificacao || "sem proposição"} · ${resultadoTxt(v.aprovada)} · ${d.slice(0, 50)}${d.length > 50 ? "…" : ""}`));
+});
+function desenharVotacao() {
+  const v = D.nominais[+selV.value || 0];
+  if (!v) return;
+  const grandes = v.partidos.filter(p => p.sim + p.nao + p.abstencao + p.obstrucao >= MIN_VOTOS_PARTIDO);
+  const pequenos = v.partidos.filter(p => !grandes.includes(p));
+  const pctSim = p => p.sim + p.nao ? 100 * p.sim / (p.sim + p.nao) : -1;
+  grandes.sort((a, b) => pctSim(b) - pctSim(a) || (b.sim + b.nao) - (a.sim + a.nao));
+  const linhas = grandes.slice();
+  if (pequenos.length) linhas.push(["sim", "nao", "abstencao", "obstrucao"].reduce((o, k) => (o[k] = pequenos.reduce((s, p) => s + p[k], 0), o),
+    {sigla: `Outros (${pequenos.length})`, outros: true}));
+  const pelo = l => grandes.filter(p => lado(p) === l && Math.max(p.sim, p.nao) / (p.sim + p.nao) >= 0.8)
+    .sort((a, b) => (b.sim + b.nao) - (a.sim + a.nao)).slice(0, 4).map(p => p.sigla);
+  const pSim = pelo("sim"), pNao = pelo("nao");
+  texto("votacao-blocos", [pSim.length ? "Em bloco pelo sim: " + listaBR(pSim) + "." : "", pNao.length ? "Em bloco pelo não: " + listaBR(pNao) + "." : ""].join(" ").trim()
+    || "Nenhum partido grande votou em bloco (80% ou mais) nesta votação.");
+  const corRes = v.aprovada === true ? "--good" : v.aprovada === false ? "--critical" : "--neutro";
+  limpar("votacao-badge").append(el("span", {class: "badge"}, el("i", {style: "background:var(" + corRes + ")"}),
+    (v.aprovada === true ? "✓ " : v.aprovada === false ? "✗ " : "") + resultadoTxt(v.aprovada)));
+  texto("votacao-titulo", `${v.identificacao || "Sem proposição ligada"} · ${dataBR(v.data)} · ${fmt(v.qtd_sim)} sim × ${fmt(v.qtd_nao)} não` + (v.tema && !["Não classificado", "Sem proposição"].includes(v.tema) ? " · " + v.tema : ""));
+  info("votacao-info", (v.descricao || "") + (v.resumo_ia ? " — Resumo da IA: " + v.resumo_ia : ""));
+  legenda("votacao-legenda", [["Sim", "--sim"], ["Não", "--nao"], ["Abstenção / obstrução", "--neutro"]]);
+  barras("votacao-chart", linhas.map(p => {
+    const tot = p.sim + p.nao + p.abstencao + p.obstrucao;
+    return {rotulo: p.outros ? p.sigla : comGrupo(p.sigla), fim: fmt(tot) + " votos",
+      partes: [{nome: "Sim", valor: 100 * p.sim / tot, texto: fmt(p.sim), var: "--sim"},
+               {nome: "Não", valor: 100 * p.nao / tot, texto: fmt(p.nao), var: "--nao"},
+               {nome: "Abstenção / obstrução", valor: 100 * (p.abstencao + p.obstrucao) / tot, texto: fmt(p.abstencao + p.obstrucao), var: "--neutro"}]};
+  }), {max: 100, meio: true});
+  tabela("votacao-tabela", [["sigla", "Partido"], ["sim", "Sim", 1], ["nao", "Não", 1], ["abstencao", "Abstenção", 1], ["obstrucao", "Obstrução", 1]],
+    v.partidos.map(p => ({...p, sigla: comGrupo(p.sigla), sim: fmt(p.sim), nao: fmt(p.nao), abstencao: fmt(p.abstencao), obstrucao: fmt(p.obstrucao)})));
+}
+selV.addEventListener("change", desenharVotacao);
+// abre na votação mais disputada (mais votos do lado perdedor): a mais interessante de mostrar
+if (D.nominais.length) selV.value = D.nominais.reduce((m, v, i) => Math.min(v.qtd_sim, v.qtd_nao) > Math.min(D.nominais[m].qtd_sim, D.nominais[m].qtd_nao) ? i : m, 0);
+
+(function () {
+  const c = D.coesao;
+  info("coesao-info", "Em cada votação nominal, vemos o voto mais comum do partido (sim ou não) e contamos quantos deputados votaram igual. Só partidos com pelo menos 200 votos sim/não.");
+  barras("coesao-chart", c.map(p => ({rotulo: comGrupo(p.sigla), fim: fmtPct(p.pct_com_maioria),
+    partes: [{nome: "votos iguais à maioria", valor: Number(p.pct_com_maioria), texto: fmtPct(p.pct_com_maioria) + " de " + fmt(p.votos) + " votos", var: "--serie"}]})), {max: 100});
+})();
+const selP = $("sel-partido");
+selP.append(el("option", {value: ""}, "Todos os partidos"));
+[...new Set(D.deputados.map(d => d.sigla))].sort().forEach(s => selP.append(el("option", {value: s}, s)));
+info("dep-info", "Deputados com pelo menos 20 votos sim/não. Os 10 com maior % de votos diferentes da maioria do próprio partido.");
+function desenharDeputados() {
+  const lista = D.deputados.filter(d => !selP.value || d.sigla === selP.value).slice(0, 10);
+  const max = Math.max(1, ...lista.map(d => Number(d.pct_contra)));
+  const t = el("table");
+  t.append(el("thead", {}, el("tr", {}, el("th", {}, "Deputado"), el("th", {}, "Partido"), el("th", {class: "n"}, "Votos"), el("th", {class: "n"}, "Contra o partido"))));
+  const tb = el("tbody");
+  for (const d of lista) tb.append(el("tr", {}, el("td", {}, d.nome), el("td", {}, comGrupo(d.sigla)), el("td", {class: "n"}, fmt(d.votos)),
+    el("td", {class: "n"}, el("span", {class: "barra-mini", style: `width:${Math.round(60 * d.pct_contra / max)}px`}), `${fmt(d.contra_partido)} (${fmtPct(d.pct_contra)})`)));
+  if (!lista.length) tb.append(el("tr", {}, el("td", {colspan: 4}, "Nenhum deputado com votos suficientes.")));
+  t.append(tb);
+  limpar("dep-tabela").append(t);
+}
+selP.addEventListener("change", desenharDeputados);
+
+// mapa de calor: cores interpoladas em OKLab entre vermelho (0% sim), cinza (50%) e azul (100%)
+function hexRgb(h) { h = h.replace("#", ""); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255); }
+const lin = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const gam = c => c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+function oklab([r, g, b]) {
+  [r, g, b] = [r, g, b].map(lin);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+function rgb([L, a, b]) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+    .map(c => Math.round(255 * Math.min(1, Math.max(0, gam(c)))));
+}
+const mistura = (c1, c2, t) => { const a = oklab(c1), b = oklab(c2); return rgb(a.map((v, i) => v + (b[i] - v) * t)); };
+function corCalor(pct) {
+  const neg = hexRgb(cor("--div-neg")), mid = hexRgb(cor("--div-mid")), pos = hexRgb(cor("--div-pos"));
+  return `rgb(${(pct < 50 ? mistura(neg, mid, pct / 50) : mistura(mid, pos, (pct - 50) / 50)).join(",")})`;
+}
+const N_PARTIDOS = 8, MIN_VOTACOES_TEMA = 3;
+const partidosCalor = D.coesao.slice().sort((a, b) => b.votos - a.votos).slice(0, N_PARTIDOS).map(p => p.sigla);
+info("heat-info", `Votações nominais ligadas a proposições com tema. Só os ${N_PARTIDOS} partidos com mais votos e os temas com pelo menos ${MIN_VOTACOES_TEMA} votações nominais (temas com menos votações dariam porcentagens enganosas). Passe o mouse para ver os números.`);
+function desenharCalor() {
+  const mapa = {}, votacoesTema = {};
+  for (const l of D.tema_partido) {
+    (mapa[l.tema] = mapa[l.tema] || {})[l.sigla] = l;
+    votacoesTema[l.tema] = Math.max(votacoesTema[l.tema] || 0, l.votacoes);
+  }
+  const temas = Object.keys(mapa).filter(t => votacoesTema[t] >= MIN_VOTACOES_TEMA)
+    .sort((a, b) => votacoesTema[b] - votacoesTema[a] || a.localeCompare(b));
+  const esc = limpar("heat-escala");
+  esc.append("0% sim", el("span", {class: "grad", style: `background:linear-gradient(90deg,${[0, 25, 50, 75, 100].map(corCalor).join(",")})`}), "100% sim");
+  const t = limpar("heat");
+  t.append(el("thead", {}, el("tr", {}, el("th", {class: "tema"}, ""), ...partidosCalor.map(p => el("th", {scope: "col"}, p)))));
+  const tb = el("tbody");
+  for (const tema of temas) {
+    const tr = el("tr", {}, el("th", {class: "tema", scope: "row"}, tema));
+    for (const p of partidosCalor) {
+      const l = mapa[tema][p];
+      const sn = l ? Number(l.sim) + Number(l.nao) : 0;
+      if (!sn) { tr.append(el("td", {class: "vazio", title: "sem votos"})); continue; }
+      const pct = 100 * l.sim / sn;
+      tr.append(comTip(el("td", {class: "c", style: `background:${corCalor(pct)}`}), `${p} · ${tema}`,
+        [["sim", fmtPct(pct, 0), null], ["votos sim", fmt(l.sim), "var(--sim)"], ["votos não", fmt(l.nao), "var(--nao)"], ["votações", fmt(l.votacoes), null]]));
+    }
+    tb.append(tr);
+  }
+  t.append(tb);
+}
+
+// ---------- 6. cota parlamentar: gasto por deputado, comparado aos pares do estado ----------
+(function () {
+  const C = D.cota;
+  if (!C) { $("aba-cota").hidden = true; return; }
+  const M = C.mensal, ini = M[0].ano_mes, fim = M[M.length - 1].ano_mes;
+  texto("cota-rotulo", `Cota parlamentar · ${mesBR(ini)} a ${mesBR(fim)}`);
+  texto("cota-manchete", H.cota);
+  const est = C.estados, alto = est[0], baixo = est[est.length - 1];
+  texto("cota-apoio", `Na mediana, um deputado gasta ${fmtReais(C.mediana_nacional)} por mês. O valor depende do estado, porque o teto da cota inclui as viagens a Brasília: a mediana vai de ${fmtReais(baixo.mediana)} (${baixo.uf}) a ${fmtReais(alto.mediana)} (${alto.uf}).`);
+  tiles("cota-tiles", [[fmtReais(C.total), "gastos da cota no período"], [fmtReais(C.mediana_nacional), "por deputado por mês (mediana)"],
+    [fmt(C.deputados.length), "deputados com despesa"]]);
+  info("cota-cat-info", "Valor reembolsado (valor da nota menos a glosa). As quatro categorias de passagem aérea da Câmara foram somadas. A cota não inclui salário, verba de gabinete (assessores) nem auxílio-moradia: só as despesas do mandato reembolsadas pela Câmara.");
+  const cats = C.categorias.slice(0, 7), resto = C.categorias.slice(7).reduce((s, c) => s + c.valor, 0);
+  barras("cota-cat", [...cats.map((c, i) => ({rotulo: c.categoria, fim: pct0(c.pct), partes: [{nome: "do total", valor: c.valor, texto: fmtReais(c.valor), var: i === 0 ? "--destaque" : "--apagado2"}]})),
+    ...(resto > 0 ? [{rotulo: "Outras", fim: pct0(100 * resto / C.total), partes: [{nome: "do total", valor: resto, texto: fmtReais(resto), var: "--apagado"}]}] : [])]);
+  info("cota-uf-info", `Mediana do gasto por mês dos deputados de cada estado (só quem teve despesa em pelo menos ${C.min_meses} meses). Estados mais longe de Brasília têm teto maior, por causa das passagens.`);
+  barras("cota-uf", est.map(e => ({rotulo: e.uf, fim: fmtReais(e.mediana), partes: [{nome: `por mês (${e.deputados} deputados)`, valor: e.mediana, texto: fmtReais(e.mediana), var: e === alto || e === baixo ? "--destaque" : "--apagado2"}]})));
+  // seu deputado
+  const sel = $("sel-cota");
+  C.deputados.forEach((d, i) => sel.append(el("option", {value: i}, `${d.nome} (${d.uf})`)));
+  info("cota-dep-info", `Gasto por mês = total no período dividido pelos meses em que o deputado teve alguma despesa. A comparação é com a mediana dos deputados do mesmo estado. Fornecedores pessoa física não aparecem (o CPF não é mostrado).`);
+  function desenhar() {
+    const d = C.deputados[+sel.value || 0];
+    const dif = d.dif_uf;
+    tiles("cota-dep-tiles", [[fmtReais(d.mensal), "por mês"],
+      [dif == null ? "—" : (dif > 0 ? "+" : "") + fmtPct(dif, 0), dif == null ? "sem comparação" : `em relação à mediana de ${d.uf} (${fmtReais(d.mediana_uf)})`],
+      [fmtReais(d.total), `no período, em ${d.meses} ${d.meses === 1 ? "mês" : "meses"} com despesa`]]);
+    texto("cota-dep-nota", d.comparavel ? "" : `Menos de ${C.min_meses} meses com despesa (por exemplo, suplente ou mandato curto): fica fora da comparação com os pares.`);
+    barras("cota-dep-cat", d.categorias.slice(0, 6).map(([n, v]) => ({rotulo: n, fim: fmtReais(v / d.meses),
+      partes: [{nome: "por mês", valor: v / d.meses, texto: fmtReais(v / d.meses), var: "--destaque"}]})));
+    const fs = d.fornecedores;
+    if (fs.length) barras("cota-dep-forn", fs.map(f => ({rotulo: f.nome || "—", fim: fmtReais(f.valor), partes: [{nome: "no período", valor: f.valor, texto: fmtReais(f.valor), var: "--apagado2"}]})));
+    else limpar("cota-dep-forn").append(el("p", {class: "desc", style: "grid-column:1/-1"}, "Sem fornecedores com CNPJ no período."));
+  }
+  sel.addEventListener("change", desenhar);
+  desenhar();
+  // por mês, com os meses recentes ainda incompletos
+  info("cota-mes-info", "As notas entram no sistema da Câmara com atraso: os últimos meses ainda vão crescer. A rotina diária revisita os 3 meses mais recentes.");
+  const INCOMPLETOS = 3, max = Math.max(...M.map(m => m.valor));
+  legenda("cota-mes-legenda", [["Mês fechado", "--apagado2"], ["Ainda recebendo notas", "--apagado"]]);
+  const ch = limpar("cota-mes"), rot = limpar("cota-mes-rot"), tot = limpar("cota-mes-tot");
+  M.forEach((m, i) => {
+    const c = i >= M.length - INCOMPLETOS ? "--apagado" : "--apagado2";
+    ch.append(el("div", {class: "col"}, comTip(el("div", {class: "seg", style: `height:${100 * m.valor / max}%;background:var(${c})`}),
+      maiuscula(mesAno(m.ano_mes)), [["gastos", fmtReais(m.valor), `var(${c})`], ["deputados com despesa", fmt(m.deputados), null]])));
+    rot.append(el("span", {}, i % 3 === 0 ? mesBR(m.ano_mes) : ""));
+    tot.append(el("span", {}, ""));
+  });
+})();
+
+// ---------- 7. sobre os dados (técnica) ----------
+(function () {
+  const pago = "US$ " + IA.custo_pago_usd.toLocaleString("pt-BR", {minimumFractionDigits: 2});
+  texto("dados-manchete", REV
+    ? `Dá para confiar? A IA acertou ${pct0(REV.acerto_estrito)} dos temas na revisão manual, e cada número vem direto da Câmara`
+    : "Dá para confiar? Cada número vem direto da Câmara");
+  texto("dados-apoio", `A IA deu tema a ${fmt(IA.classificadas)} proposições com o mesmo critério. Comparada aos temas oficiais da Câmara, concorda em ${fmtPct(IA.concordancia_ampla)} dos casos no critério amplo e ${fmtPct(IA.concordancia_estrita)} no estrito (${fmt(IA.comparadas)} projetos).`);
+  tiles("ia-tiles", [
+    [REV ? fmtPct(REV.acerto_estrito) : "—", REV ? `acerto na revisão manual (${fmt(REV.revisadas)} casos)` : "revisão não feita"],
+    [fmtPct(IA.concordancia_ampla), `concordância com os temas da Câmara (estrita: ${fmtPct(IA.concordancia_estrita)})`],
+    ["US$ 0", `custo real no plano gratuito (${pago} se fosse pago)`],
+  ]);
+  // margem de erro (95%) da taxa de acerto da amostra
+  const margem = REV ? (196 * Math.sqrt((REV.acerto_estrito / 100) * (1 - REV.acerto_estrito / 100) / REV.revisadas)).toLocaleString("pt-BR", {maximumFractionDigits: 1}) : null;
+  if (REV) {
+    info("rev-info", `${REV.revisadas} classificações sorteadas entre as de confiança "alta" (estratificadas por tipo). Claude (IA) revisou todas; o autor conferiu os casos duvidosos. Parcial = tema defensável, mas outro seria melhor. Detalhes em reports/revisao_ia.md.`);
+    barras("rev-chart", [["✓ Certo", REV.certo, "--good"], ["~ Parcial", REV.parcial, "--warning"], ["✗ Errado", REV.errado, "--critical"]].map(([n, v, c]) =>
+      ({rotulo: n, fim: fmt(v) + " (" + pct0(100 * v / REV.revisadas) + ")", partes: [{nome: n, valor: v, var: c}]})), {max: REV.revisadas});
+  }
+  info("pipe-info", "Todo dia às 06h, o n8n dispara o GitHub Actions, que busca os dados novos na API da Câmara, guarda o JSON cru (bronze), limpa e carrega no Postgres (silver), classifica as proposições novas com IA e monta o modelo estrela (gold) que alimenta este dashboard. No fim, um resumo chega no Telegram.");
+  const p = limpar("pipe");
+  [["API da Câmara", "dados abertos"], ["Bronze", "JSON cru"], ["Silver", "tabelas limpas"], ["IA", "tema de cada proposição"],
+   ["Gold", "modelo estrela"], ["Dashboard", "este arquivo"]].forEach(([n, d], i) => {
+    if (i) p.append(el("span", {class: "seta", "aria-hidden": "true"}, "→"));
+    p.append(el("div", {class: "etapa"}, el("b", {}, n), el("span", {}, d)));
+  });
+  const ul = limpar("limites");
+  [`Só ${fmt(T.nominais)} das ${fmt(T.votacoes)} votações do período foram nominais, com o voto de cada deputado. A tela “Quem decide” usa as ${fmt(QB.nominais)} votações nominais do Plenário de ${dataBR(QB.inicio)} a ${dataBR(QB.fim)}.`,
+   REV ? `A revisão manual usou ${fmt(REV.revisadas)} casos: a taxa de acerto tem margem de erro de cerca de ${margem} pontos.` : null,
+   "A API da Câmara lista só quem votou: não dá para medir faltas.",
+   "Falta um tema para direito de família e direito civil: esses projetos caem em “Estado, política e instituições”.",
+   "A posição ideológica vem de uma pesquisa com especialistas (notas de 2022), não do voto; partidos criados depois (como o Missão) ficam fora da pesquisa. O comportamento (base, independente, oposição) vem do voto, comparado à orientação do Governo.",
+  ].filter(Boolean).forEach(t => ul.append(el("li", {}, t)));
+  info("conc-info", `Projetos (PL, PLP, MPV, PEC) com tema oficial: ${fmt(IA.comparadas)}. Ampla: o tema da IA está entre os temas oficiais. Estrita: é o tema oficial mais relevante (só quando a Câmara indica um). A Câmara usa outra lista de temas; traduzimos para a nossa.`);
+  barras("conc-chart", [["Ampla", IA.concordancia_ampla], ["Estrita", IA.concordancia_estrita]].map(([n, v]) =>
+    ({rotulo: n, fim: fmtPct(v), partes: [{nome: "concordância " + n.toLowerCase(), valor: Number(v || 0), texto: fmtPct(v), var: "--serie"}]})), {max: 100});
+  info("conf-info", "Cada classificação vem com o grau de confiança que a própria IA informa. Só as feitas pela IA (sem as herdadas).");
+  const totConf = Object.values(IA.por_confianca).reduce((s, v) => s + v, 0);
+  barras("conf-chart", [["Alta", "alta"], ["Média", "media"], ["Baixa", "baixa"]].map(([n, k]) =>
+    ({rotulo: n, fim: fmtPct(100 * IA.por_confianca[k] / totConf), partes: [{nome: "classificações", valor: IA.por_confianca[k], var: "--serie"}]})));
+  info("origem-info", "Requerimentos que citam um projeto da base herdam o tema dele, sem chamar a IA.");
+  barras("origem-chart", [["Pela IA", IA.por_origem.ia || 0], ["Herdado", IA.por_origem.heranca || 0]].map(([n, v]) =>
+    ({rotulo: n, fim: fmt(v), partes: [{nome: "proposições", valor: v, var: "--serie"}]})));
+})();
+
+// ---------- início ----------
+desenharVotacao(); desenharDeputados(); desenharCalor();
+const inicial = ABAS.findIndex(a => a[0] === location.hash.slice(1));
+abrirAba(inicial >= 0 ? inicial : 0);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", desenharCalor);
+</script>
+</body>
+</html>

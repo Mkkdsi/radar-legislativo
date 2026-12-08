@@ -1,0 +1,315 @@
+{
+  "name": "Radar Legislativo - rotina diária e alerta no Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "name": "Todo dia às 6h (Brasília)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Testar agora (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Mkkdsi/radar-legislativo/actions/workflows/rotina_diaria.yml/dispatches",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{ \"ref\": \"main\" }",
+        "options": {}
+      },
+      "name": "Disparar GitHub Actions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 45,
+        "unit": "minutes"
+      },
+      "name": "Esperar a rotina (45 min)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Testar só o resumo (sem disparar)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        480,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Mkkdsi/radar-legislativo/actions/workflows/rotina_diaria.yml/runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "per_page",
+              "value": "1"
+            },
+            {
+              "name": "event",
+              "value": "workflow_dispatch"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Status no GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.workflow_runs[0].jobs_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Etapas no GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        940,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Resumo da última rotina diária, para o alerta do Telegram (enviado pelo n8n).\n--\n-- Só LÊ (SELECT). Roda com o usuário somente leitura do n8n (src/usuario_leitura.py).\n-- Este texto é copiado, igualzinho, no nó \"Resumo no banco\" de\n-- n8n/workflow_radar_legislativo.json (um teste confere que os dois são iguais).\n--\n-- Devolve UMA linha:\n--   proposicoes_novas / votacoes_novas: quantas linhas a última rotina inseriu\n--   temas_top: os 3 temas (da IA) mais frequentes entre as proposições novas\n--   status, mensagem_erro, ia_status: para avisar se alguma etapa falhou\n--   gold_votacoes x silver_votacoes: se forem diferentes, a gold não foi recriada\nWITH ult AS (\n  SELECT *\n  FROM controle.execucoes\n  WHERE tipo = 'incremental'\n  ORDER BY iniciada_em DESC\n  LIMIT 1\n),\nia AS (\n  SELECT x.status, x.proposicoes_classificadas\n  FROM controle.execucoes_ia x\n  JOIN ult USING (id_execucao)\n  ORDER BY x.iniciada_em DESC\n  LIMIT 1\n),\nversao_atual AS (\n  SELECT versao_prompt, modelo\n  FROM controle.execucoes_ia\n  ORDER BY iniciada_em DESC\n  LIMIT 1\n),\nnovas_com_tema AS (\n  SELECT c.tema_principal\n  FROM silver.proposicoes p\n  JOIN silver.proposicoes_classificacao_ia c ON c.id_proposicao = p.id\n  JOIN versao_atual v ON v.versao_prompt = c.versao_prompt AND v.modelo = c.modelo\n  CROSS JOIN ult\n  WHERE p.carregado_em >= ult.iniciada_em\n),\ntemas AS (\n  SELECT tema_principal, COUNT(*) AS n\n  FROM novas_com_tema\n  GROUP BY tema_principal\n  ORDER BY n DESC, tema_principal\n  LIMIT 3\n)\nSELECT\n  ult.id_execucao,\n  ult.status,\n  to_char(ult.iniciada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS inicio,\n  (ult.iniciada_em AT TIME ZONE 'America/Sao_Paulo')::date\n    = (now() AT TIME ZONE 'America/Sao_Paulo')::date AS e_de_hoje,\n  to_char(ult.janela_inicio, 'DD/MM') || ' a ' || to_char(ult.janela_fim, 'DD/MM') AS janela,\n  COALESCE((ult.linhas_inseridas ->> 'proposicoes')::int, 0) AS proposicoes_novas,\n  (SELECT COUNT(*) FROM novas_com_tema) AS proposicoes_novas_com_tema,\n  COALESCE((ult.linhas_inseridas ->> 'votacoes')::int, 0) AS votacoes_novas,\n  ult.mensagem_erro,\n  ia.status AS ia_status,\n  COALESCE(ia.proposicoes_classificadas, 0) AS ia_classificadas,\n  (SELECT json_agg(json_build_object('tema', tema_principal, 'n', n)) FROM temas) AS temas_top,\n  (SELECT COUNT(*) FROM gold.fato_votacao) AS gold_votacoes,\n  (SELECT COUNT(*) FROM silver.votacoes) AS silver_votacoes\nFROM ult\nLEFT JOIN ia ON true\n",
+        "options": {}
+      },
+      "name": "Resumo no banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1160,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Monta o texto do alerta diário a partir do GitHub Actions e do resumo no banco.\n// Não contém segredos: só lê o que os nós anteriores trouxeram.\nconst TEMAS = {\"tributacao\": \"Tributação\", \"orcamento_contas_publicas\": \"Orçamento e contas públicas\", \"economia_negocios\": \"Economia, negócios e consumidor\", \"trabalho_previdencia\": \"Trabalho e previdência\", \"saude\": \"Saúde\", \"educacao_cultura_esporte\": \"Educação, cultura e esporte\", \"seguranca_justica_criminal\": \"Segurança pública e justiça criminal\", \"direitos_assistencia_social\": \"Direitos humanos e assistência social\", \"meio_ambiente_clima\": \"Meio ambiente e clima\", \"agropecuaria\": \"Agropecuária e agronegócio\", \"energia_mineracao\": \"Energia e mineração\", \"saneamento\": \"Saneamento\", \"transporte_cidades\": \"Transporte e cidades\", \"tecnologia_ia_comunicacoes\": \"Tecnologia, IA e comunicações\", \"estado_politica_instituicoes\": \"Estado, política e instituições\", \"homenagens_datas\": \"Homenagens e datas comemorativas\", \"outros\": \"Outros\"};\n\nconst ler = (nome) => {\n  try { return $(nome).first().json || {}; } catch (e) { return { error: 'não executado' }; }\n};\nconst gh = ler('Status no GitHub');\nconst etapas = ler('Etapas no GitHub');\nconst db = ler('Resumo no banco');\n\nconst fmt = (n) => Number(n || 0).toLocaleString('pt-BR');\nconst fuso = { timeZone: 'America/Sao_Paulo' };\nconst hoje = new Date().toLocaleDateString('pt-BR', fuso);\nconst avisos = [];\n\n// 1) O GitHub Actions rodou hoje e terminou bem? (pega até falha nos testes, antes do banco)\nconst run = (gh.workflow_runs || [])[0];\nif (gh.error || !run) {\n  avisos.push('não consegui consultar o GitHub Actions');\n} else {\n  const diaRun = new Date(run.created_at).toLocaleDateString('pt-BR', fuso);\n  if (diaRun !== hoje) {\n    avisos.push(`o GitHub Actions não rodou hoje (última execução em ${diaRun})`);\n  } else if (run.status !== 'completed') {\n    avisos.push('a rotina ainda estava rodando no GitHub quando conferi');\n  } else if (run.conclusion !== 'success') {\n    const falhas = (etapas.jobs || []).flatMap((j) =>\n      (j.steps || []).filter((s) => s.conclusion === 'failure').map((s) => s.name));\n    avisos.push(`o GitHub Actions terminou com \"${run.conclusion}\"` +\n      (falhas.length ? ` na etapa \"${falhas.join('\", \"')}\"` : ''));\n  }\n}\n\n// 2) O que a rotina gravou no banco\nif (db.error || db.id_execucao === undefined || db.id_execucao === null) {\n  avisos.push('não consegui ler o resumo no banco');\n} else {\n  if (!db.e_de_hoje) avisos.push(`nenhuma rotina registrada hoje no banco (última: ${db.inicio})`);\n  if (db.status !== 'sucesso') {\n    avisos.push(`a carga terminou com status \"${db.status}\"` +\n      (db.mensagem_erro ? `: ${String(db.mensagem_erro).slice(0, 200)}` : ''));\n  }\n  if (db.ia_status && db.ia_status !== 'sucesso') {\n    avisos.push(`a classificação da IA terminou com status \"${db.ia_status}\"`);\n  } else if (!db.ia_status && Number(db.proposicoes_novas) > 0 && Number(db.proposicoes_novas_com_tema) === 0) {\n    avisos.push('a IA não classificou as proposições novas (ficam para a próxima rotina)');\n  }\n  if (Number(db.gold_votacoes) !== Number(db.silver_votacoes)) {\n    avisos.push(`a camada gold está desatualizada (${fmt(db.gold_votacoes)} votações na gold × ` +\n      `${fmt(db.silver_votacoes)} na silver)`);\n  }\n}\n\n// 3) Texto da mensagem\nlet temas = db.temas_top;\nif (typeof temas === 'string') { try { temas = JSON.parse(temas); } catch (e) { temas = null; } }\nconst linhasTemas = (temas || []).map((t, i) => `   ${i + 1}. ${TEMAS[t.tema] || t.tema} (${fmt(t.n)})`);\n\nconst linhas = [\n  `📊 Radar Legislativo — ${hoje}`,\n  avisos.length ? '⚠️ ATENÇÃO: algo falhou' : '✅ Rotina concluída sem erros',\n];\nif (db.id_execucao !== undefined && db.id_execucao !== null) {\n  linhas.push('', `Rotina #${db.id_execucao} (início ${db.inicio}, janela ${db.janela})`);\n  linhas.push(`• Proposições novas: ${fmt(db.proposicoes_novas)}` +\n    (Number(db.proposicoes_novas) > 0 ? ` (${fmt(db.proposicoes_novas_com_tema)} com tema da IA)` : ''));\n  linhas.push(linhasTemas.length ? '• Temas mais frequentes:' : '• Temas mais frequentes: nenhuma proposição nova com tema');\n  linhas.push(...linhasTemas);\n  linhas.push(`• Votações novas: ${fmt(db.votacoes_novas)}`);\n}\nif (avisos.length) {\n  linhas.push('', 'Avisos:');\n  linhas.push(...avisos.map((a) => `• ${a}`));\n}\nif (run && run.html_url) linhas.push('', `Execução no GitHub: ${run.html_url}`);\n\nreturn [{ json: { mensagem: linhas.join('\\n'), falhou: avisos.length > 0 } }];\n"
+      },
+      "name": "Montar mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "COLE_AQUI_O_SEU_CHAT_ID",
+        "text": "={{ $json.mensagem }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "name": "Enviar no Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1600,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Todo dia às 6h (Brasília)": {
+      "main": [
+        [
+          {
+            "node": "Disparar GitHub Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Testar agora (manual)": {
+      "main": [
+        [
+          {
+            "node": "Disparar GitHub Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disparar GitHub Actions": {
+      "main": [
+        [
+          {
+            "node": "Esperar a rotina (45 min)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar a rotina (45 min)": {
+      "main": [
+        [
+          {
+            "node": "Status no GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Testar só o resumo (sem disparar)": {
+      "main": [
+        [
+          {
+            "node": "Status no GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status no GitHub": {
+      "main": [
+        [
+          {
+            "node": "Etapas no GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Etapas no GitHub": {
+      "main": [
+        [
+          {
+            "node": "Resumo no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumo no banco": {
+      "main": [
+        [
+          {
+            "node": "Montar mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar mensagem": {
+      "main": [
+        [
+          {
+            "node": "Enviar no Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/Sao_Paulo",
+    "executionOrder": "v1"
+  }
+}

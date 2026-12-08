@@ -16,7 +16,7 @@ import argparse
 import shutil
 import sys
 import time
-from datetime import date
+from datetime import date, timedelta
 
 import requests
 from sqlalchemy import text
@@ -129,10 +129,16 @@ def params_proposicoes(inicio, fim):
 
 
 def params_votacoes(inicio, fim):
-    """Filtros para VOTAÇÕES realizadas no período (plenário e comissões)."""
+    """Filtros para VOTAÇÕES realizadas no período (plenário e comissões).
+
+    Atenção (conferido em 08/12/2026): em /votacoes, o dataFim quase não inclui o próprio
+    dia (com dataFim=2025-05-07 vieram 3 votações desse dia; com dataFim=2025-05-08, 228).
+    Por isso pedimos UM DIA A MAIS: o dia extra repete na janela seguinte, e as repetições
+    são removidas pelo id (ids_votacoes_baixadas e o tratamento).
+    """
     return {
         "dataInicio": inicio.isoformat(),
-        "dataFim": fim.isoformat(),
+        "dataFim": (fim + timedelta(days=1)).isoformat(),
         "ordem": "ASC",
         "ordenarPor": "dataHoraRegistro",
     }
@@ -495,6 +501,15 @@ def rodar_rotina(simular, schema_teste, log):
     except Exception as erro:  # a gold nunca derruba a rotina
         log.warning("Camada gold não foi atualizada (a carga está mantida e a gold anterior "
                     "continua valendo): %s",
+                    mascarar(f"{type(erro).__name__}: {erro}", url)[:500])
+
+    # Cota parlamentar: revisita os últimos meses de despesas dos deputados em exercício
+    # (schema historico). Independente das outras camadas: se falhar, vira aviso.
+    try:
+        from src.despesas_deputados import nome_schema, rotina_despesas
+        rotina_despesas(engine, nome_schema(teste=schema_teste), log)
+    except Exception as erro:  # as despesas nunca derrubam a rotina
+        log.warning("Despesas da cota parlamentar não foram atualizadas: %s",
                     mascarar(f"{type(erro).__name__}: {erro}", url)[:500])
 
 
