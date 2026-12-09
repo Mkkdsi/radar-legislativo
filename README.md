@@ -443,6 +443,39 @@ n8n (no seu PC, 6h de Brasília) --chama a API do GitHub--> GitHub Actions
     - **Telegram:** o token do bot.
     - **Banco:** o usuário só leitura `leitor_n8n` (ver [Acesso só leitura](#acesso-só-leitura-ao-banco)).
   - O `chatId` vem como `COLE_AQUI_O_SEU_CHAT_ID` e é preenchido no próprio n8n.
+  - `n8n/rotina_diaria_n8n.json` é a versão antiga, só com o disparo (sem alerta). **Só um dos dois
+    fluxos pode ficar ligado**, senão a rotina dispara duas vezes às 6h.
+
+#### Configurando o alerta no Telegram (passo a passo)
+
+1. **Bot:** no Telegram, fale com o **@BotFather**, mande `/newbot` e guarde o **token** (é
+   secreto). Mande um "oi" para o seu bot.
+2. **Chat id:** abra `https://api.telegram.org/bot<TOKEN>/getUpdates` no navegador (token colado
+   logo depois de `bot`). O número depois de `"chat":{"id":` é o chat id. O número que aparece no
+   endereço do Telegram Web é o do bot, não o seu.
+3. **Usuário do banco:** `python -m src.usuario_leitura --usuario leitor_n8n` (anote a senha).
+4. **No n8n**, importe `n8n/workflow_radar_legislativo.json` e configure:
+   - Nós **Disparar GitHub Actions**, **Status no GitHub** e **Etapas no GitHub**: credencial
+     *Header Auth* do GitHub.
+   - Nó **Resumo no banco**: credencial *Postgres* com os dados que o script mostrou. No pooler do
+     Supabase o usuário leva o id do projeto (`leitor_n8n.<id>`). **SSL: Require** e, no campo
+     **CA Certificate**, cole o conteúdo de [certs/prod-ca-2021.crt](certs/prod-ca-2021.crt).
+     Sem isso o n8n recusa a conexão (*"self-signed certificate in certificate chain"*): o Supabase
+     assina o banco com uma autoridade própria, que o Windows não conhece.
+   - Nó **Enviar no Telegram**: credencial *Telegram* com o token e o chat id no lugar de
+     `COLE_AQUI_O_SEU_CHAT_ID`.
+5. **Teste sem disparar a rotina:** rode o gatilho **"Testar só o resumo (sem disparar)"** (o
+   ▶ do próprio nó). Ele só lê o GitHub e o banco e manda a mensagem. Não use "Testar agora
+   (manual)" para testar: ele dispara a rotina inteira.
+6. **Ligue (publique) o fluxo** e desligue o antigo, se existir.
+
+**Cuidados com o n8n local:**
+- Ele só dispara se o **computador estiver ligado às 6h** (o atalho na pasta Inicialização do
+  Windows abre o n8n no logon).
+- O gatilho precisa estar como **a cada 1 dia** (`field: days`). Um gatilho importado sem esse
+  campo disparou só uma vez por semana.
+- Erros `[Rudder] SELF_SIGNED_CERT_IN_CHAIN` no log do n8n são da telemetria do próprio n8n e não
+  afetam o fluxo.
 
 **Windows com "Controle Inteligente de Aplicativos" ativo:** ele bloqueia as partes compiladas
 (`.pyd`) do SQLAlchemy (erro *"Uma política de Controle de Aplicativo bloqueou este arquivo"*).
