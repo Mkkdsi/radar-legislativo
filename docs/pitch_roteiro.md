@@ -38,7 +38,7 @@ deste roteiro.
 tempo, o diagrama do README.
 
 **Fala:**
-> "Todo dia às 6h, o n8n dispara o GitHub Actions. Ele roda 230 testes e, se passarem, busca na API
+> "Todo dia às 6h, o n8n dispara o GitHub Actions. Ele roda mais de 230 testes e, se passarem, busca na API
 > da Câmara só o que mudou. É uma arquitetura medalhão:
 > - a **bronze** guarda o JSON cru, sem alterar;
 > - a **silver** tem as tabelas limpas no Postgres do Supabase;
@@ -46,9 +46,11 @@ tempo, o diagrama do README.
 > - a **gold** é um modelo estrela, com dois fatos (votação e voto) e quatro dimensões.
 >
 > Cada carga é uma transação única: se algo falha, o banco fica como estava, e a próxima execução
-> continua de onde parou. No fim, um alerta chega no Telegram.
+> continua de onde parou. No fim, um alerta chega no Telegram."
 >
-> Uma decisão de que me orgulho: **conferir contra a fonte**. Comparando o total de votações da API
+> *(se der tempo, mostre o print da mensagem do Telegram em `docs/prints/`)*
+>
+> "Uma decisão de que me orgulho: **conferir contra a fonte**. Comparando o total de votações da API
 > com o banco mês a mês, descobri que a própria API ignora o último dia de cada consulta: 879
 > votações tinham ficado de fora. Corrigi a extração, recuperei tudo, e hoje os totais batem."
 
@@ -89,7 +91,8 @@ e aponte **o que está em destaque** no gráfico: só o que a manchete cita tem 
 
 ## Slide 4: A IA: dá para confiar? (1:30)
 
-**O que mostrar:** a tela **7 Sobre os dados**, nos cartões do topo e no gráfico da revisão manual.
+**O que mostrar:** a tela **7 Sobre os dados**: os cartões do topo, o gráfico da revisão manual e
+o quadro "Quanto custa a IA".
 
 **Fala:**
 > "A IA, o Gemini Flash-Lite, classifica cada proposição com uma lista fixa de 16 temas e um prompt
@@ -100,9 +103,11 @@ e aponte **o que está em destaque** no gráfico: só o que a manchete cita tem 
 > - numa revisão manual de 60 casos sorteados, 95% estavam certos e nenhum errado.
 >
 > E o custo foi zero, no plano gratuito. No plano pago, classificar os 2 anos inteiros custaria
-> poucos dólares."
+> poucos dólares: menos de 30 centavos de dólar por mil proposições, e manter em dia custaria
+> centavos por mês. Quase todo o custo vem da resposta do modelo, não do texto que eu mando."
 >
-> *(leia o valor no cartão "custo real": cerca de US$ 6 com os 2 anos, previsão de 08/12)*
+> *(mostre o quadro **"Quanto custa a IA"** e leia os valores na tela: em 09/12, ainda parcial, eram
+> US$ 0,26 por mil proposições e cerca de US$ 0,28 por mês)*
 
 ---
 
@@ -143,4 +148,6 @@ e aponte **o que está em destaque** no gráfico: só o que a manchete cita tem 
 - [ ] Testar o modo apresentação (▶ Apresentar, ← →) no computador da apresentação.
 - [ ] Deixar um deputado já escolhido na tela 6 (o seletor começa no primeiro da lista).
 - [ ] Ter o README aberto numa aba, caso perguntem do modelo estrela ou das decisões.
+- [ ] Conferir que o alerta das 6h chegou no Telegram no dia (prova de que a rotina roda sozinha).
+- [ ] Republicar o painel (artifact) depois de regenerar, se for apresentar pelo link.
 - [ ] Cronometrar um ensaio: se passar de 10 min, corte a fala da tela 2 (Prioridades).
