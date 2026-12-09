@@ -59,3 +59,30 @@ def test_sql_so_concede_leitura():
     assert "GRANT SELECT" in sql and "{USUARIO}" in sql
     for proibido in ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "GRANT ALL", "SUPERUSER"):
         assert proibido not in sql, proibido
+
+
+class _ConexaoFalsa:
+    """Guarda os comandos e devolve um ALTER ROLE como o format() do Postgres devolveria."""
+
+    def __init__(self, verificador):
+        self.verificador, self.comandos = verificador, []
+
+    def execute(self, clausula, parametros=None):
+        self.comandos.append((clausula, parametros))
+        sql = str(clausula)
+        valor = (None if "pg_roles" in sql
+                 else f"ALTER ROLE leitor_n8n WITH LOGIN PASSWORD '{self.verificador}'")
+        return type("R", (), {"scalar": lambda _self: valor})()
+
+
+def test_criar_ou_atualizar_tipa_parametros_e_nao_confunde_dois_pontos():
+    from src.usuario_leitura import criar_ou_atualizar
+    verificador = verificador_scram("senha-de-teste", sal=b"0" * 16)
+    assert ":" in verificador  # o caso que quebrava: '4096:sal' e 'chave:chave'
+    conexao = _ConexaoFalsa(verificador)
+    assert criar_ou_atualizar(conexao, "leitor_n8n", verificador) is True
+    format_sql = str(conexao.comandos[2][0])
+    assert "CAST(:u AS text)" in format_sql and "CAST(:v AS text)" in format_sql
+    alter = conexao.comandos[3][0]
+    assert alter.compile().params == {}  # nenhum ':' virou parâmetro
+    assert verificador in str(alter.compile())

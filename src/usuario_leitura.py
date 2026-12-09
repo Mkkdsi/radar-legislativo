@@ -89,10 +89,13 @@ def criar_ou_atualizar(conexao, usuario, verificador):
                              {"u": usuario}).scalar() is not None
     if not existe:
         conexao.execute(text(f'CREATE ROLE "{usuario}" LOGIN'))
-    # format(%L) põe o verificador entre aspas com segurança; o nome já foi validado
+    # format(%L) põe o verificador entre aspas com segurança; o nome já foi validado.
+    # CAST(... AS text): format() aceita qualquer tipo, e sem o tipo o Postgres recusa o parâmetro.
     comando = conexao.execute(text("SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', "
-                                   ":u, :v)"), {"u": usuario, "v": verificador}).scalar()
-    conexao.execute(text(comando))
+                                   "CAST(:u AS text), CAST(:v AS text))"),
+                              {"u": usuario, "v": verificador}).scalar()
+    # o verificador tem ':' (ex.: '4096:sal'): sem escapar, o text() acha que é um parâmetro
+    conexao.execute(text(comando.replace(":", r"\:")))
     return not existe
 
 
