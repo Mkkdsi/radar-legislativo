@@ -236,3 +236,21 @@ def test_dados_cota_junta_categorias_e_fornecedores():
     assert c["total"] == 300 and {x["categoria"] for x in c["categorias"]} == {"Passagens aéreas", "Telefonia"}
     assert c["deputados"][0]["fornecedores"][0]["nome"] == "Y"
     assert sorted(c["deputados"][0]["categorias"]) == [["Passagens aéreas", 150], ["Telefonia", 150]]
+
+
+def test_custo_tokens():
+    from src.dashboard import custo_tokens
+    # 1 mi de entrada (US$ 0,30) + 0,4 mi de saída (US$ 1,00) = US$ 1,30 para 1.000 proposições
+    c = custo_tokens(50, 1_000_000, 400_000, Decimal("1.30"), 1000, classificaveis=7300, dias_janela=730)
+    assert c["custo_entrada_usd"] == 0.3 and c["custo_saida_usd"] == 1.0
+    assert c["custo_por_mil_usd"] == 1.3 and c["tokens_por_proposicao"] == 1400
+    assert c["proposicoes_por_mes"] == 304  # 7.300 em 730 dias ≈ 10 por dia
+    assert c["custo_mes_usd"] == round(7300 / (730 / 30.44) * 0.0013, 2)
+    assert c["chamadas"] == 50
+
+
+def test_custo_tokens_sem_classificacoes():
+    from src.dashboard import custo_tokens
+    c = custo_tokens(0, 0, 0, 0, 0)
+    assert c["custo_por_mil_usd"] is None and c["custo_mes_usd"] is None
+    assert c["tokens_por_proposicao"] is None

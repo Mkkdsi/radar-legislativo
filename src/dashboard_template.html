@@ -410,6 +410,12 @@ body.apresentacao .waffle-txt p { font-size: 20px; }
     <div class="hbar" id="rev-chart"></div>
   </div>
   <div class="card">
+    <div class="card-topo"><h3>Quanto custa a IA (tokens do Gemini)</h3><span id="custo-info"></span></div>
+    <div class="tiles" id="custo-tiles"></div>
+    <p class="apoio" id="custo-apoio"></p>
+    <div class="hbar" id="custo-chart"></div>
+  </div>
+  <div class="card">
     <div class="card-topo"><h3>Como os dados chegam aqui</h3><span id="pipe-info"></span></div>
     <div class="pipeline" id="pipe"></div>
   </div>
@@ -981,6 +987,24 @@ function desenharCalor() {
     info("rev-info", `${REV.revisadas} classificações sorteadas entre as de confiança "alta" (estratificadas por tipo). Claude (IA) revisou todas; o autor conferiu os casos duvidosos. Parcial = tema defensável, mas outro seria melhor. Detalhes em reports/revisao_ia.md.`);
     barras("rev-chart", [["✓ Certo", REV.certo, "--good"], ["~ Parcial", REV.parcial, "--warning"], ["✗ Errado", REV.errado, "--critical"]].map(([n, v, c]) =>
       ({rotulo: n, fim: fmt(v) + " (" + pct0(100 * v / REV.revisadas) + ")", partes: [{nome: n, valor: v, var: c}]})), {max: REV.revisadas});
+  }
+  // custo de tokens (equivalente no plano pago; no gratuito o custo real é zero)
+  const C = IA.custo;
+  if (C) {
+    const usd = (v, casas = 2) => v == null ? "—" : "US$ " + Number(v).toLocaleString("pt-BR", {minimumFractionDigits: casas, maximumFractionDigits: casas});
+    const mi = v => (v / 1e6).toLocaleString("pt-BR", {maximumFractionDigits: 2}) + " mi";
+    info("custo-info", `Custo calculado pelos tokens que o Gemini (${IA.modelo}) informa em cada chamada, ao preço do plano pago: US$ ${C.preco_entrada.toLocaleString("pt-BR", {minimumFractionDigits: 2})} por 1 milhão de tokens de entrada e US$ ${C.preco_saida.toLocaleString("pt-BR", {minimumFractionDigits: 2})} por 1 milhão de saída (inclui o raciocínio do modelo); preços consultados em ${C.precos_consultados_em}. O projeto usa o plano gratuito, então o custo real é zero. Temas herdados não gastam tokens.`);
+    tiles("custo-tiles", [
+      [usd(IA.custo_pago_usd), `se fosse pago (custo real: US$ 0 no plano gratuito)`],
+      [usd(C.custo_por_mil_usd), `por mil proposições classificadas (≈ ${fmt(C.tokens_por_proposicao)} tokens cada)`],
+      [mi(C.tokens_entrada + C.tokens_saida), `tokens em ${fmt(C.chamadas)} chamadas (lotes de até 20 proposições)`],
+      [usd(C.custo_mes_usd), `por mês para manter em dia (≈ ${fmt(C.proposicoes_por_mes)} proposições novas por mês)`],
+    ]);
+    texto("custo-apoio", `A saída custa ${(C.preco_saida / C.preco_entrada).toLocaleString("pt-BR", {maximumFractionDigits: 1})} vezes mais por token: mesmo sendo ${pct0(100 * C.tokens_saida / (C.tokens_entrada + C.tokens_saida))} dos tokens, responde por ${pct0(100 * C.custo_saida_usd / Math.max(0.01, C.custo_entrada_usd + C.custo_saida_usd))} do custo.`);
+    barras("custo-chart", [
+      ["Entrada (ementas + instruções)", C.tokens_entrada, C.custo_entrada_usd],
+      ["Saída (resposta + raciocínio)", C.tokens_saida, C.custo_saida_usd],
+    ].map(([n, t, v]) => ({rotulo: n, fim: usd(v), partes: [{nome: "custo (plano pago)", valor: v, var: "--serie", texto: `${usd(v)} · ${mi(t)} tokens`}]})));
   }
   info("pipe-info", "Todo dia às 06h, o n8n dispara o GitHub Actions, que busca os dados novos na API da Câmara, guarda o JSON cru (bronze), limpa e carrega no Postgres (silver), classifica as proposições novas com IA e monta o modelo estrela (gold) que alimenta este dashboard. No fim, um resumo chega no Telegram.");
   const p = limpar("pipe");

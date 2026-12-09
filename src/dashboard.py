@@ -359,10 +359,42 @@ def blocos(nominais, deputados_partido, bloco_de=grupo):
     return saida
 
 
-def dados_ia(resumo, custo, por_origem, revisao):
+def custo_tokens(chamadas, tokens_in, tokens_out, custo_usd, feitas_pela_ia,
+                 classificaveis=None, dias_janela=config.DIAS_PADRAO):
+    """Detalhe do custo de tokens para o painel (equivalente no plano pago).
+
+    `feitas_pela_ia`: proposições cujo tema veio da IA (a herança não gasta token).
+    `classificaveis`: proposições na base (janela de `dias_janela` dias), para estimar
+    quanto custaria por mês manter a classificação em dia no plano pago.
+    """
+    preco = config.PRECOS_IA_USD[config.MODELO_IA]
+    tokens_in, tokens_out, custo_usd = int(tokens_in), int(tokens_out), float(custo_usd)
+    por_proposicao = custo_usd / feitas_pela_ia if feitas_pela_ia else None
+    por_mes = (classificaveis / (dias_janela / 30.44) if classificaveis else None)
+    return {
+        "tokens_entrada": tokens_in,
+        "tokens_saida": tokens_out,
+        "custo_entrada_usd": round(tokens_in * preco["entrada"] / 1e6, 2),
+        "custo_saida_usd": round(tokens_out * preco["saida"] / 1e6, 2),
+        "preco_entrada": preco["entrada"],
+        "preco_saida": preco["saida"],
+        "precos_consultados_em": config.PRECOS_IA_CONSULTADOS_EM,
+        "feitas_pela_ia": int(feitas_pela_ia),
+        "tokens_por_proposicao": round((tokens_in + tokens_out) / feitas_pela_ia) if feitas_pela_ia else None,
+        "custo_por_mil_usd": round(1000 * por_proposicao, 2) if por_proposicao is not None else None,
+        "proposicoes_por_mes": round(por_mes) if por_mes else None,
+        "custo_mes_usd": (round(por_mes * por_proposicao, 2)
+                          if por_mes and por_proposicao is not None else None),
+        "chamadas": int(chamadas),
+    }
+
+
+def dados_ia(resumo, custo, por_origem, revisao, classificaveis=None):
     """Números da tela da dor 1 a partir do resumo da Camada de IA e da revisão da amostra."""
     n_execucoes, chamadas, tokens_in, tokens_out, custo_usd = custo
     return {
+        "custo": custo_tokens(chamadas, tokens_in, tokens_out, custo_usd,
+                              por_origem.get("ia", 0), classificaveis),
         "classificadas": sum(por_origem.values()),
         "por_origem": por_origem,
         "por_confianca": resumo["por_confianca"],
@@ -606,7 +638,7 @@ def ler_dados(engine, nomes):
         d["nominais"] = juntar_votos_partido(d["nominais"], _linhas(c, q["nominais_partido"]))
         historico = ler_historico(c, nomes.get("historico", config.SCHEMA_HISTORICO))
         cota = ler_despesas(c, nomes.get("historico", config.SCHEMA_HISTORICO))
-    classificacoes, oficiais, custo, _ = ler_dados_resumo(engine, nomes)
+    classificacoes, oficiais, custo, n_classificaveis = ler_dados_resumo(engine, nomes)
     projetos = [x for x in classificacoes if x["sigla_tipo"] in config.TIPOS_PROJETO]
     por_origem = {}
     por_confianca = {nivel: 0 for nivel in ("alta", "media", "baixa")}
@@ -614,7 +646,8 @@ def ler_dados(engine, nomes):
         por_origem[x["origem_tema"]] = por_origem.get(x["origem_tema"], 0) + 1
         if x["origem_tema"] == "ia":  # a herança copia o tema; a confiança é da IA
             por_confianca[x["confianca"]] += 1
-    d["ia"] = dados_ia(resumir(projetos, oficiais), custo, por_origem, ler_revisao())
+    d["ia"] = dados_ia(resumir(projetos, oficiais), custo, por_origem, ler_revisao(),
+                       sum(int(n) for n in n_classificaveis.values()))
     d["ia"]["por_confianca"] = por_confianca
     d["linhas"] = {l["tabela"]: l["linhas"] for l in d["linhas"]}
     d["resumo"] = d["resumo"][0]

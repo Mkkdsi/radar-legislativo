@@ -899,6 +899,10 @@ python -m src.dashboard --schema-teste  # lê os schemas *_teste
   (e ao `historico`). Se os dados mudam, as frases mudam junto.
 - **Duas partes:** 6 telas de conteúdo para o leitor (Panorama, Prioridades, Calendário
   eleitoral, Transparência, Quem decide, Cota parlamentar) e "Sobre os dados", com a parte técnica.
+- **Custo de tokens da IA** (em "Sobre os dados"): custo equivalente no plano pago, custo por mil
+  proposições, tokens e chamadas, quanto vem da entrada e da saída, e a estimativa mensal para
+  manter a classificação em dia. Vem de `controle.execucoes_ia`, com os preços de
+  `config.PRECOS_IA_USD` (data da consulta em `config.PRECOS_IA_CONSULTADOS_EM`).
 - **Cores com significado:** vermelho → azul só para o espectro político ("Quem decide"); nos
   outros gráficos tudo é cinza e só o que a manchete cita aparece em roxo.
 - **Tema claro e escuro**, teclas 1 a 7 e **modo apresentação** (tela cheia, ← →). Ele também

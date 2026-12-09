@@ -172,6 +172,7 @@ TAMANHO_MAX_RESUMO = 200
 PRECOS_IA_USD = {
     "gemini-3.5-flash-lite": {"entrada": 0.30, "saida": 2.50},
 }
+PRECOS_IA_CONSULTADOS_EM = "01/12/2026"
 # Temas oficiais da Câmara: na rotina diária, no máximo esta quantidade por execução
 # (a primeira busca completa, ~3.300 proposições, é feita à mão com --temas-oficiais).
 LIMITE_TEMAS_OFICIAIS_ROTINA = 300

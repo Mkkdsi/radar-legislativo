@@ -35,7 +35,9 @@ novas_com_tema AS (
   JOIN silver.proposicoes_classificacao_ia c ON c.id_proposicao = p.id
   JOIN versao_atual v ON v.versao_prompt = c.versao_prompt AND v.modelo = c.modelo
   CROSS JOIN ult
+  -- só o que entrou DURANTE a rotina (cargas feitas à mão depois dela não contam)
   WHERE p.carregado_em >= ult.iniciada_em
+    AND p.carregado_em <= COALESCE(ult.terminada_em, now())
 ),
 temas AS (
   SELECT tema_principal, COUNT(*) AS n
