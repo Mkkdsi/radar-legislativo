@@ -50,8 +50,8 @@ flowchart LR
 - **Cada camada é independente:** se a IA ou a gold falharem, os dados do dia continuam salvos e
   o que faltou é refeito na próxima execução.
 - **238 testes automáticos** rodam no GitHub Actions antes de qualquer carga.
-- **Conferido contra a fonte:** o total de votações do banco bate com o da API, mês a mês
-  (24.605). Foi essa conferência que revelou um defeito da própria API (ver [Decisões](#decisões-e-por-quê)).
+- **Conferido contra a fonte:** na conferência de 08/12/2026, o total de votações do banco bateu
+  com o da API, mês a mês (24.605 na época). Foi essa conferência que revelou um defeito da própria API (ver [Decisões](#decisões-e-por-quê)).
 
 ### O que os dados mostram
 
@@ -94,7 +94,7 @@ dimensões". O voto guarda o **partido no momento do voto**, e não o atual. Dia
 | Gold recriada inteira, com 6 conferências | É pequena; recriar é mais simples que atualizar aos pedaços. Se uma soma não bater, nada muda |
 | IA com lista fixa de 16 temas, temperatura 0 e JSON validado | Mesmo critério para tudo, comparável no tempo; o prompt é versionado (v1, v2...) |
 | Gemini Flash-Lite no free tier, em lotes de 20 | Custo real US$ 0; tokens medidos mostram que seria US$ 6,57 no plano pago (2 anos inteiros) |
-| Requerimento que cita um projeto **herda o tema** dele | Evita 157 chamadas à IA e dá o mesmo tema ao pedido e ao projeto |
+| Requerimento que cita um projeto **herda o tema** dele | São 1.142 requerimentos sem chamar a IA (cerca de 57 chamadas a menos) e dá o mesmo tema ao pedido e ao projeto |
 | Votação ligada à proposição pelo **começo do id** (`2655570-39`) | O campo da API vem vazio em 71% das votações; com a regra, 100% ficam ligadas |
 | **Janela de 2 anos**, carga inicial + rotina incremental | 180 dias de ano eleitoral tinham só 62 votações nominais; com 2 anos são 802, e dá para comparar outubro de 2026 com outubro de 2025 |
 | Votações pedidas com **um dia a mais no `dataFim`** | A API quase ignora o próprio último dia (em 07/05/2025: 3 votações com `dataFim`=07/05 e 228 com 08/05). A conferência mês a mês achou 879 votações perdidas, já recuperadas |
@@ -291,7 +291,7 @@ python -m src.extracao            # completo: últimos 730 dias = 2 anos (~5 h; 
 - **Atenção ao `dataFim` das votações:** a API de `/votacoes` quase não inclui o próprio dia do
   `dataFim` (conferido em 08/12/2026: com `dataFim=2025-05-07` vieram 3 votações desse dia; com
   `2025-05-08`, 228). Por isso cada janela pede **um dia a mais** e as repetições são removidas pelo
-  id. A carga de 2 anos foi conferida mês a mês contra a API: 24.605 votações nos dois.
+  id. A carga de 2 anos foi conferida mês a mês contra a API em 08/12/2026: 24.605 votações nos dois.
 
 - Divide o período em janelas de até 30 dias e percorre todas as páginas (100 itens + link `next`).
 - Pausa de 0,3 s entre requisições e até 5 novas tentativas em caso de erro (esperando 5 s, 10 s, 15 s...).
@@ -312,7 +312,7 @@ python -m src.extracao            # completo: últimos 730 dias = 2 anos (~5 h; 
 ### Etapa 2: análise de qualidade da amostra (primeiros 30 dias)
 
 ```powershell
-python -m src.analise_amostra             # usa a extração de 180 dias
+python -m src.analise_amostra             # usa a extração completa (2 anos)
 python -m src.analise_amostra --dias 7    # usa a extração de teste
 ```
 
@@ -322,7 +322,7 @@ Saída: `reports/relatorio_qualidade.md` (abra no VS Code e use **Ctrl+Shift+V**
 
 ```powershell
 python -m pytest -v               # 1º: confere se as funções de tratamento estão corretas
-python -m src.tratamento          # 2º: trata os 180 dias (use --dias 7 para o teste)
+python -m src.tratamento          # 2º: trata os 2 anos (use --dias 7 para o teste)
 ```
 
 Saída em `data/silver/`, cada tabela em `.parquet` (para análise com pandas, tipos preservados)
@@ -340,7 +340,7 @@ e `.csv` (separador `;` e UTF-8 com BOM, que o Excel em português abre direto):
 Também grava `reports/resumo_tratamento.md`: linhas, nulos e duplicados antes/depois, e a conferência
 de que os problemas do relatório de qualidade não aparecem mais.
 
-**Para ler no pandas:** `pd.read_parquet("data/silver/votos_2026-11-27_180d.parquet")`
+**Para ler no pandas:** `pd.read_parquet("data/silver/votos_<data da extração>_730d.parquet")`
 
 ### Carga no Supabase (silver → banco PostgreSQL)
 
@@ -619,7 +619,7 @@ calcula **quanto custaria no plano pago**. Os preços usados:
 |---|---|---|---|
 | `gemini-3.5-flash-lite` (plano pago, Standard) | **US$ 0,30** | **US$ 2,50** | **01/12/2026**, em aistudio.google.com/docs/pricing |
 
-Resultado da classificação dos 2 anos (10/12/2026), incluindo as proposições votadas trazidas pelo
+Resultado da classificação dos 2 anos (11/12/2026), incluindo as proposições votadas trazidas pelo
 complemento da [Camada gold](#camada-gold):
 
 | | Valor |
@@ -691,7 +691,7 @@ Outras observações:
 - **Onde a IA mais discorda (concordância ampla, medida nas primeiras 3.301):** saneamento (78%), economia (79%) e
   tecnologia (81%). Esses temas não existem separados na lista oficial e dependem da tabela de
   correspondência.
-- **Confiança:** 98% das classificações vieram com confiança `alta`.
+- **Confiança:** 97% dos projetos vieram com confiança `alta` (17.115 de 17.627).
   - Ela ajuda a separar os casos: nas primeiras 3.301, a concordância ampla foi de 93% nas de
     confiança alta e de 76% nas de confiança média.
   - Mesmo assim, ela é otimista. Vale revisar por amostragem antes de usá-la como filtro.
@@ -750,12 +750,12 @@ dimensões", sem precisar conhecer as regras da silver. A proposta aprovada pelo
 PK = chave primária (identifica a linha)   FK = chave estrangeira (aponta para uma dimensão)
 ```
 
-| Tabela | 1 linha = | Linhas (01/12/2026) | Destaques |
+| Tabela | 1 linha = | Linhas (11/12/2026) | Destaques |
 |---|---|---|---|
-| `fato_votacao` | votação | 4.280 | `aprovada`, `nominal`, totais `qtd_sim`, `qtd_nao`... e `ligacao_proposicao` |
-| `fato_voto` | deputado × votação | 16.180 | `sk_partido` = partido **no momento do voto**; medidas `voto_sim`, `voto_nao`... (0 ou 1, é só somar) |
-| `dim_proposicao` | proposição | 6.783 | `identificacao` (`PLP 299/2026`), ementa e o **tema da Camada de IA** (`tema_ia_nome`, `resumo_ia`, `confianca_ia`) |
-| `dim_deputado` | deputado | 648 | partido **atual** (para votos, use o do `fato_voto`) |
+| `fato_votacao` | votação | 24.942 | `aprovada`, `nominal`, totais `qtd_sim`, `qtd_nao`... e `ligacao_proposicao` |
+| `fato_voto` | deputado × votação | 260.155 | `sk_partido` = partido **no momento do voto**; medidas `voto_sim`, `voto_nao`... (0 ou 1, é só somar) |
+| `dim_proposicao` | proposição | 29.580 | `identificacao` (`PLP 299/2026`), ementa e o **tema da Camada de IA** (`tema_ia_nome`, `resumo_ia`, `confianca_ia`) |
+| `dim_deputado` | deputado | 649 | partido **atual** (para votos, use o do `fato_voto`) |
 | `dim_partido` | partido | 28 | partidos atuais, extintos (`ativo` = falso) e as linhas `0 = Sem partido` e `-1 = Não informado` |
 | `dim_data` | dia | 9.131 | `ano_mes`, `nome_mes`, `trimestre`, `dia_semana`, `fim_de_semana`... (`sk_data` = AAAAMMDD) |
 
@@ -784,29 +784,30 @@ Para responder "como votaram **em quê**", cada votação precisa apontar para a
 O campo da API (`uriProposicaoObjeto`) vem vazio em 71% das votações. Mas o **id da votação
 começa pelo id da proposição**: `2655570-39` é a 39ª votação da proposição `2655570`.
 
-- Quando o campo da API existe, ele bate com o começo do id em **100%** dos casos (1.238 de 1.238).
+- Quando o campo da API existe, ele bate com o começo do id em **100%** dos casos (1.238 de 1.238
+  na conferência de 01/12/2026).
 - A extração passou a usar essa regra para buscar as proposições votadas, e o comando
   `python -m src.extracao --complementar-proposicoes` trouxe as que faltavam no banco
   (**2.422**, a maioria REQ, PL e PDL). As PL, PLP, MPV e PEC entre elas foram classificadas pela IA.
-- **Resultado: 4.280 de 4.280 votações ligadas a uma proposição** (1.238 pela API e 3.042 pelo
-  id). A coluna `ligacao_proposicao` do `fato_votacao` diz de onde veio cada ligação.
-- Das **52 votações nominais**, **51 têm tema da IA** (eram 43 antes de os REQ entrarem na
-  classificação). A restante é de um PDL, tipo que a IA não classifica.
+- **Resultado (11/12/2026): 24.942 de 24.942 votações ligadas a uma proposição** (8.924 pela
+  API e 16.018 pelo id). A coluna `ligacao_proposicao` do `fato_votacao` diz de onde veio cada ligação.
+- Das **802 votações nominais**, **736 têm tema da IA**. As demais são de tipos que a IA não
+  classifica, como PDL.
 
 ### Perguntas que ela responde
 
 As respostas com os números atuais estão em
 **[reports/gold_respostas.md](reports/gold_respostas.md)**:
 
-1. **Como cada partido votou?** Na aprovação do PLP 299/2026 (23/11/2026), por exemplo, o PT
-   votou 64 a 0 a favor e o PL 86 a 7 contra.
-2. **Os partidos votam unidos?** PCdoB, PT e PSOL votam com a maioria do partido em 99% das
-   vezes, e o PODE em 81%. A tabela também lista os deputados que mais votaram contra o próprio
-   partido.
-3. **Quantas votações foram aprovadas, por mês e por tipo?** Mais de 95% das votações são
-   aprovadas, a maioria simbólica, em comissões. Novembro concentrou 1.862 votações.
+1. **Como cada partido votou?** Na aprovação do PL 6155/2026 (09/12/2026), por exemplo, o PT
+   votou 64 a 0 a favor e o PL 71 a 19 contra.
+2. **Os partidos votam unidos?** NOVO, PSOL, PCdoB e PT votam com a maioria do partido em 98% a
+   99% das vezes; União e Cidadania, em 80%. A tabela também lista os deputados que mais votaram
+   contra o próprio partido.
+3. **Quantas votações foram aprovadas, por mês e por tipo?** 96% das votações são aprovadas, a
+   maioria simbólica, em comissões. O mês com mais votações foi outubro de 2025 (1.878).
 4. **Como cada partido votou em cada tema?** Esta pergunta cruza a gold com a Camada de IA:
-   por exemplo, em Saúde o PSD votou "sim" 95% das vezes e o PL 19%.
+   por exemplo, em Saneamento o PT votou "sim" 99% das vezes e o PL 29%.
 
 Exemplo de consulta (pergunta 1, no SQL Editor do Supabase):
 
@@ -831,7 +832,7 @@ ORDER BY COUNT(*) DESC;
 - **Partido:** para analisar votos, use `fato_voto.sk_partido` (partido na data do voto), e não o
   partido atual de `dim_deputado`. O histórico de filiação fica fora do modelo, porque a API não
   informa as datas.
-- **466 votos de 1 votação vêm sem tipo:** filtre com `tipo_voto_indisponivel`.
+- **887 votos de 2 votações vêm sem tipo:** filtre com `tipo_voto_indisponivel`.
 
 ### Como rodar
 
@@ -853,11 +854,11 @@ votações do Plenário (órgão 180 da API), com votos e orientações, e grava
 `historico`. A silver e a gold não são tocadas. (Ela nasceu quando o projeto ainda tinha 180 dias,
 com só 62 votações nominais; hoje a silver também tem 2 anos.)
 
-| Tabela | 1 linha = | Linhas (08/12/2026) |
+| Tabela | 1 linha = | Linhas (11/12/2026) |
 |---|---|---|
-| `historico.votacoes_plenario` | votação do Plenário | 4.370 (611 nominais, 500 com resultado) |
-| `historico.votos_plenario` | deputado × votação | 246.683 |
-| `historico.orientacoes_plenario` | orientação de um partido, bloco ou do Governo numa votação | 6.510 |
+| `historico.votacoes_plenario` | votação do Plenário | 4.446 (625 nominais, 513 delas com resultado) |
+| `historico.votos_plenario` | deputado × votação | 252.591 |
+| `historico.orientacoes_plenario` | orientação de um partido, bloco ou do Governo numa votação | 6.680 |
 
 ```powershell
 python -m src.historico_plenario                  # últimos 730 dias (se parar, continua de onde parou)
@@ -871,7 +872,7 @@ regra de cada indicador da tela "Quem decide" está em [src/dashboard.py](src/da
 - **Lado vencedor:** a maioria do partido (sim contra não) votou igual ao resultado. Entram só
   votações em que o partido teve pelo menos 3 votos sim ou não, sem empate, e só partidos com
   pelo menos 20 dessas votações.
-- **Governismo:** % dos votos sim e não do partido iguais à orientação do Governo, nas 458
+- **Governismo:** % dos votos sim e não do partido iguais à orientação do Governo, nas 471
   votações em que o Governo orientou Sim ou Não. O partido precisa de pelo menos 50 votos.
 
 ## Cota parlamentar (despesas dos deputados)
@@ -885,9 +886,9 @@ python -m src.despesas_deputados --meses 24        # carga inicial: 24 meses fec
 python -m src.despesas_deputados --meses 1 --limite-deputados 5 --schema-teste   # ensaio
 ```
 
-| Tabela | 1 linha = | Linhas (08/12/2026) |
+| Tabela | 1 linha = | Linhas (11/12/2026) |
 |---|---|---|
-| `historico.despesas_deputados` | despesa (nota) | 428.860, de 607 deputados, dez/2024 a nov/2026, R$ 502,6 milhões |
+| `historico.despesas_deputados` | despesa (nota) | 430.189, de 607 deputados, de dez/2024 a dez/2026. Até nov/2026 (24 meses, o período do painel): R$ 505,3 milhões |
 
 Regras de tratamento ([src/despesas_deputados.py](src/despesas_deputados.py), com testes):
 
@@ -958,7 +959,7 @@ Vieram da análise da amostra (`reports/relatorio_qualidade.md`) e foram aprovad
 | **A** | A API devolve 1 linha por deputado **para cada partido** pelo qual ele passou | Duas tabelas: `deputados` (1 por deputado, partido **atual** vindo de `uriPartido`) e `deputados_partidos_historico` (1 por deputado + partido). Nos votos vale o partido **no momento do voto** |
 | **B** | Siglas de partidos extintos (PSC, PROS, PTB, PATRIOTA) e `S.PART.` usado como sigla | Siglas mantidas, com a coluna `partido_na_tabela_partidos`; `S.PART.` vira nulo + `sem_partido` = verdadeiro |
 | **C** | Votações de proposições que não estão na base (requerimentos, PLs antigos) | Votações mantidas com `proposicao_na_base`; as proposições citadas são buscadas em `/proposicoes/{id}` e entram com `origem = referencia_votacao` (1.147 recuperadas, 0 sem correspondência). Depois, a regra do id da votação trouxe mais 2.422 (ver [Camada gold](#camada-gold)) |
-| **D** | Votações que a API lista, mas cujo endereço responde 404 (33) | Mantidas, com `votos_indisponiveis` = verdadeiro. O mesmo padrão vale para os 466 votos que chegam sem tipo: `tipo_voto_indisponivel` |
+| **D** | Votações que a API lista, mas cujo endereço responde 404 (33 na amostra; 102 nos 2 anos) | Mantidas, com `votos_indisponiveis` = verdadeiro. O mesmo padrão vale para os 887 votos que chegam sem tipo: `tipo_voto_indisponivel` |
 | **E** | `aprovacao` vem como 1/0 e virou decimal por causa de nulos | Booleano verdadeiro/falso; nulo quando ausente |
 | **F** | As datas vêm sem fuso horário | Mantidas sem fuso (horário de Brasília, como a API entrega) |
 
@@ -968,8 +969,8 @@ Vieram da análise da amostra (`reports/relatorio_qualidade.md`) e foram aprovad
 - **Nada é apagado por falta de correspondência**: viram colunas verdadeiro/falso; quem analisa decide.
 - **Funções pequenas + testes**: cada regra de limpeza é uma função com teste em `tests/`.
 - **Mesmas verificações antes e depois** (`src/verificacoes.py`): a conferência usa a mesma régua da análise.
-- **Gold recriada inteira, numa transação, com conferências**: ela é pequena (cerca de 37 mil
-  linhas), então recriar é mais simples e seguro do que atualizar aos pedaços. Se uma soma não
+- **Gold recriada inteira, numa transação, com conferências**: ela é pequena para um banco (cerca de
+  324 mil linhas), então recriar é mais simples e seguro do que atualizar aos pedaços. Se uma soma não
   bater, nada muda.
 - **IA com critério fixo e custo medido**: prompt versionado, lista de temas única, JSON validado
   e tokens registrados em cada chamada (ver [Camada de IA](#camada-de-ia)).
