@@ -2,7 +2,7 @@
 
 **Formato:** o próprio dashboard é a apresentação. Abra `dashboard/radar_legislativo.html`, clique
 em **▶ Apresentar** (tela cheia) e troque de tela com **← →** ou com as teclas **1 a 7**.
-Os números abaixo são de 08/12/2026; se o painel for regenerado, **leia o número da tela**, não o
+Os números abaixo são de 11/12/2026; se o painel for regenerado, **leia o número da tela**, não o
 deste roteiro.
 
 | # | Slide | Tempo | Acumulado |
@@ -55,7 +55,14 @@ tempo, o diagrama do README.
 > Cada carga é uma transação única: se algo falha, o banco fica como estava, e a próxima execução
 > continua de onde parou. No fim, um alerta chega no Telegram."
 >
-> *(se der tempo, mostre o print da mensagem do Telegram em `docs/prints/`)*
+> *(se der tempo, mostre `docs/prints/n8n_execucao.png` e `docs/prints/telegram_alerta_10dez.png`)*
+>
+> "No n8n, a execução das 6h de 10/12: cada etapa com um ✓, do disparo até o Telegram, sem ninguém
+> mexer."
+>
+> "Este é o alerta real de 10/12: 148 proposições e 322 votações novas. E ele avisa quando algo
+> dá errado: nesse dia o Gemini estava fora do ar, a carga seguiu e a IA terminou depois, do ponto
+> em que parou."
 >
 > "Uma decisão de que me orgulho: **conferir contra a fonte**. Comparando o total de votações da API
 > com o banco mês a mês, descobri que a própria API ignora o último dia de cada consulta: 879
@@ -86,7 +93,7 @@ e aponte **o que está em destaque** no gráfico: só o que a manchete cita tem 
   > ideológico está vazio, que é o achado da pesquisa. E quem vence é a direita independente, com
   > 99% das votações. A direita de oposição, PL e NOVO, fica do lado vencedor em só 47%."
 - **6 Cota parlamentar:**
-  > "Em 24 meses, os deputados usaram R$ 502 milhões da cota, e divulgação do mandato é 37% disso.
+  > "Em 24 meses, os deputados usaram R$ 505 milhões da cota, e divulgação do mandato é 37% disso.
   > Como o teto da cota muda com a distância até Brasília, comparo cada deputado com a mediana do
   > seu estado."
   >
@@ -111,7 +118,7 @@ o quadro "Quanto custa a IA".
 > poucos dólares: menos de 30 centavos de dólar por mil proposições, e manter em dia custaria
 > centavos por mês. Quase todo o custo vem da resposta do modelo, não do texto que eu mando."
 >
-> *(mostre o quadro **"Quanto custa a IA"**: US$ 6,09 para classificar os 2 anos, US$ 0,26 por mil
+> *(mostre o quadro **"Quanto custa a IA"**: US$ 6,57 para classificar os 2 anos, US$ 0,26 por mil
 > proposições e cerca de US$ 0,29 por mês para manter em dia)*
 
 ---
@@ -122,7 +129,7 @@ o quadro "Quanto custa a IA".
 
 **Fala:**
 > "Três limitações, ditas com franqueza:
-> - só 795 das 24 mil votações são nominais, então a análise de voto tem uma base menor do que o
+> - só 802 das 24 mil votações são nominais, então a análise de voto tem uma base menor do que o
 >   total sugere;
 > - a revisão manual tem 60 casos, com margem de cerca de 5 pontos, e a maioria foi julgada pela
 >   própria IA, conferida por mim nos casos duvidosos;

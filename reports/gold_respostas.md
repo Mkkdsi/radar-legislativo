@@ -1,6 +1,6 @@
 # Camada gold: respostas com os dados atuais
 
-Gerado em 10/12/2026 por `python -m src.relatorio_gold`, direto do schema `gold` no Supabase. Para atualizar, rode o comando de novo.
+Gerado em 11/12/2026 por `python -m src.relatorio_gold`, direto do schema `gold` no Supabase. Para atualizar, rode o comando de novo.
 
 ## O modelo hoje
 
@@ -8,15 +8,15 @@ Gerado em 10/12/2026 por `python -m src.relatorio_gold`, direto do schema `gold`
 |---|---|
 | dim_data | 9.131 |
 | dim_partido | 28 |
-| dim_deputado | 648 |
-| dim_proposicao | 29.566 |
-| fato_votacao | 24.927 |
-| fato_voto | 259.194 |
+| dim_deputado | 649 |
+| dim_proposicao | 29.580 |
+| fato_votacao | 24.942 |
+| fato_voto | 260.155 |
 
-- **Votações ligadas a uma proposição da base:** 24.927 de 24.927.
+- **Votações ligadas a uma proposição da base:** 24.942 de 24.942.
   - pelo campo da API (`uriProposicaoObjeto`): 8.924
-  - pelo id da votação (`PROPOSIÇÃO-N`): 16.003
-- **Votações nominais** (com voto de cada deputado): 798, das quais **729** têm tema da Camada de IA. As demais são de tipos que a IA não classifica (como PDL).
+  - pelo id da votação (`PROPOSIÇÃO-N`): 16.018
+- **Votações nominais** (com voto de cada deputado): 802, das quais **736** têm tema da Camada de IA. As demais são de tipos que a IA não classifica (como PDL).
 
 ## 1. Como cada partido votou?
 
@@ -67,6 +67,10 @@ Todas as votações nominais de 2026-12:
 | 08/12 | PEC 32/2015 | Aprovado o Parecer ressalvado o Destaque com o seguinte Resultado: 22 votos 'Sim', 7 votos | aprovada | 22 | 7 |
 | 08/12 | REQ 4638/2026 | Aprovado o Requerimento de Urgência (Art. 155 do RICD). Sim: 318; Não: 153; Abstenção: 4;  | aprovada | 318 | 153 |
 | 09/12 | PL 6155/2026 | Aprovado o Substitutivo ao Projeto de Lei nº 6.155, de 2026, adotado pelo relator da Comis | aprovada | 361 | 122 |
+| 09/12 | PL 8085/2014 | Aprovada a matéria destacada. Fica mantido o texto do Relator. Resultado: 11 votos 'Sim',  | aprovada | 11 | 5 |
+| 09/12 | PL 8085/2014 | Rejeitada a matéria destacada. Fica modificado o texto do Relator. Resultado: 2 votos 'Sim | rejeitada | 2 | 12 |
+| 10/12 | PEC 287/2016 | Aprovada a Preferência. Sim: 339; Não: 102; Total: 441. | aprovada | 339 | 102 |
+| 10/12 | PEC 287/2016 | Aprovada, em primeiro turno, a Proposta de Emenda à Constituição nº 26, de 2026, ressalvad | aprovada | 356 | 116 |
 
 ## 2. Os partidos votam unidos? Quem mais vota contra o próprio partido?
 
@@ -74,32 +78,32 @@ Todas as votações nominais de 2026-12:
 
 | Partido | Votos sim/não | % com a maioria do partido |
 |---|---|---|
-| NOVO | 2.593 | 99,6 |
-| PSOL | 6.857 | 99,1 |
-| PCdoB | 5.092 | 98,7 |
-| PT | 35.832 | 98,5 |
-| REDE | 990 | 98 |
-| PV | 2.353 | 97,4 |
-| PDT | 8.242 | 94,7 |
-| PSB | 8.050 | 92,6 |
-| REPUBLICANOS | 22.461 | 92,2 |
-| PL | 46.076 | 90,8 |
-| SOLIDARIEDADE | 2.230 | 90,1 |
-| PODE | 8.746 | 88,4 |
-| AVANTE | 3.693 | 88,1 |
-| PSD | 21.693 | 85,7 |
-| PSDB | 7.019 | 85,5 |
-| PP | 23.512 | 84,5 |
-| MDB | 18.670 | 84 |
-| PRD | 2.066 | 81,5 |
-| UNIÃO | 28.784 | 80 |
-| CIDADANIA | 1.557 | 79,8 |
+| NOVO | 2.603 | 99,6 |
+| PSOL | 6.870 | 99,1 |
+| PCdoB | 5.112 | 98,7 |
+| PT | 35.950 | 98,5 |
+| REDE | 995 | 98 |
+| PV | 2.365 | 97,4 |
+| PDT | 8.262 | 94,8 |
+| PSB | 8.080 | 92,7 |
+| REPUBLICANOS | 22.537 | 92,2 |
+| PL | 46.255 | 90,8 |
+| SOLIDARIEDADE | 2.239 | 90,2 |
+| PODE | 8.802 | 88,4 |
+| AVANTE | 3.703 | 88,2 |
+| PSD | 21.777 | 85,7 |
+| PSDB | 7.052 | 85,6 |
+| PP | 23.601 | 84,5 |
+| MDB | 18.738 | 84 |
+| PRD | 2.070 | 81,5 |
+| UNIÃO | 28.885 | 80 |
+| CIDADANIA | 1.561 | 79,9 |
 
 Deputados que mais votaram diferente da maioria do partido (com pelo menos 20 votos, em votações com pelo menos 5 votos do partido):
 
 | Deputado | Partido no voto | Votos | Contra a maioria | % contra |
 |---|---|---|---|---|
-| João Carlos Bacelar | PL | 323 | 218 | 67,5 |
+| João Carlos Bacelar | PL | 325 | 220 | 67,7 |
 | Soldado Noelio | UNIÃO | 40 | 26 | 65 |
 | Robinson Faria | PL | 179 | 115 | 64,2 |
 | Mauricio Marcon | PODE | 426 | 253 | 59,4 |
@@ -136,7 +140,7 @@ Deputados que mais votaram diferente da maioria do partido (com pelo menos 20 vo
 | 2026-09 | 303 | 286 | 14 | 3 |
 | 2026-10 | 220 | 214 | 5 | 3 |
 | 2026-11 | 1.862 | 1.824 | 34 | 18 |
-| 2026-12 | 866 | 801 | 56 | 14 |
+| 2026-12 | 881 | 810 | 62 | 18 |
 
 Por tipo de proposição (combinações com pelo menos 30 votações no mês). A maior parte das votações é simbólica, em comissões, sem voto de cada deputado.
 
@@ -227,8 +231,8 @@ Por tipo de proposição (combinações com pelo menos 30 votações no mês). A
 | 2026-11 | SLD | 271 | 258 |
 | 2026-11 | TVR | 245 | 245 |
 | 2026-11 | PDL | 226 | 226 |
-| 2026-12 | PL | 570 | 517 |
-| 2026-12 | REQ | 104 | 103 |
+| 2026-12 | PL | 580 | 522 |
+| 2026-12 | REQ | 105 | 104 |
 | 2026-12 | PDL | 90 | 90 |
 | 2026-12 | TVR | 63 | 63 |
 
@@ -238,12 +242,12 @@ Porcentagem de votos "sim" (entre sim e não) nas votações nominais, pelo tema
 
 | Tema | PL | PT | UNIÃO | PP | PSD | MDB | REPUBLICANOS | PSOL |
 |---|---|---|---|---|---|---|---|---|
-| Agropecuária e agronegócio | 55 | 47 | 59 | 60 | 59 | 58 | 59 | 52 |
+| Agropecuária e agronegócio | 56 | 49 | 60 | 61 | 61 | 60 | 60 | 53 |
 | Direitos humanos e assistência social | 54 | 71 | 62 | 67 | 73 | 68 | 69 | 56 |
 | Economia, negócios e consumidor | 61 | 54 | 55 | 54 | 55 | 59 | 57 | 60 |
 | Educação, cultura e esporte | 41 | 70 | 60 | 58 | 61 | 59 | 67 | 69 |
 | Energia e mineração | 67 | 62 | 66 | 67 | 67 | 66 | 69 | 50 |
-| Estado, política e instituições | 59 | 60 | 63 | 64 | 62 | 64 | 66 | 51 |
+| Estado, política e instituições | 58 | 60 | 63 | 64 | 63 | 64 | 67 | 51 |
 | Homenagens e datas comemorativas | 53 | 55 | 50 | 48 | 49 | 50 | 41 | 53 |
 | Meio ambiente e clima | 63 | 54 | 72 | 76 | 76 | 75 | 80 | 54 |
 | Orçamento e contas públicas | 54 | 65 | 63 | 63 | 65 | 66 | 64 | 52 |
@@ -251,8 +255,8 @@ Porcentagem de votos "sim" (entre sim e não) nas votações nominais, pelo tema
 | Saúde | 53 | 68 | 54 | 55 | 59 | 61 | 56 | 58 |
 | Segurança pública e justiça criminal | 60 | 47 | 60 | 55 | 58 | 63 | 59 | 46 |
 | Tecnologia, IA e comunicações | 48 | 53 | 51 | 55 | 55 | 54 | 58 | 54 |
-| Trabalho e previdência | 51 | 70 | 69 | 71 | 74 | 72 | 71 | 64 |
-| Transporte e cidades | 24 | 58 | 56 | 63 | 56 | 57 | 58 | 57 |
+| Trabalho e previdência | 49 | 73 | 71 | 73 | 76 | 74 | 73 | 63 |
+| Transporte e cidades | 24 | 57 | 55 | 62 | 54 | 58 | 58 | 57 |
 | Tributação | 56 | 63 | 64 | 64 | 66 | 64 | 69 | 51 |
 
 **Leia com cuidado:** cada célula soma todas as votações nominais daquele tema, que incluem emendas, destaques e requerimentos sobre a proposição, não só o texto principal. Votar "não" numa emenda pode ser apoiar o projeto. Use como indicador e confira votação por votação (pergunta 1) antes de concluir a posição de um partido.
@@ -269,6 +273,7 @@ Proposições por trás de cada tema:
 | Agropecuária e agronegócio | PL 3558/2024 | 1 | Condiciona a criação de novos assentamentos rurais à comprovação de produtividade e ocupação regular. |
 | Agropecuária e agronegócio | PL 5900/2025 | 1 | Estabelece competência do órgão federal de agricultura para análise prévia de normas sobre espécies produtivas. |
 | Agropecuária e agronegócio | REQ 1180/2026 | 1 | Requerimento sobre o PL 5900/2025 - Estabelece competência do órgão federal de agricultura para análise prévia de normas sobre espécies produtivas. |
+| Agropecuária e agronegócio | REQ 1285/2026 | 1 | Requer votação para sustar instrução normativa sobre requisitos fitossanitários para importação de cacau. |
 | Agropecuária e agronegócio | REQ 2042/2025 | 1 | Requerimento sobre o PL 4497/2024 - Ratifica registros de imóveis e concessões de terras públicas em faixas de fronteira. |
 | Agropecuária e agronegócio | REQ 2976/2026 | 1 | Requerimento sobre o PL 1448/2026 - Cria um programa nacional voltado para assentamentos periurbanos e semirrurais. |
 | Agropecuária e agronegócio | REQ 3746/2025 | 1 | Requerimento sobre o PL 2213/2025 - Permite usar recursos de fundo garantidor para cobrir operações do programa de fortalecimento da agricultura familiar. |
@@ -407,6 +412,7 @@ Proposições por trás de cada tema:
 | Estado, política e instituições | PLP 337/2017 | 1 | Altera a lei orgânica que rege a estrutura e as atribuições da Advocacia-Geral da União. |
 | Estado, política e instituições | PLP 453/2017 | 1 | Permite que o Exército execute obras e serviços de engenharia sem licitação em casos específicos. |
 | Estado, política e instituições | PLP 6/2024 | 1 | Regulamenta o processo simplificado de divisão de municípios para resolver conflitos de território. |
+| Estado, política e instituições | REQ 1090/2026 | 1 | Requer urgência na tramitação de mensagem do Poder Executivo. |
 | Estado, política e instituições | REQ 1292/2025 | 1 | Requerimento sobre o PL 769/2024 - Cria cargos comissionados na estrutura administrativa do Supremo Tribunal Federal. |
 | Estado, política e instituições | REQ 1293/2025 | 1 | Requerimento sobre o PL 4303/2024 - Transforma cargos vagos do Superior Tribunal de Justiça. |
 | Estado, política e instituições | REQ 1294/2025 | 1 | Requerimento sobre o PL 1/2025 - Cria novas varas e cargos na Justiça Federal em Santa Catarina. |
@@ -570,6 +576,7 @@ Proposições por trás de cada tema:
 | Trabalho e previdência | PL 2473/2023 | 3 | Garante direitos trabalhistas e acesso à aposentadoria especial para professores readaptados. |
 | Trabalho e previdência | MPV 1296/2025 | 2 | Cria programa para gerenciar benefícios e perícias médicas no INSS. |
 | Trabalho e previdência | PEC 14/2021 | 2 | Garante aposentadoria especial, sistema de proteção e vínculo empregatício regular para agentes de saúde e de endemias. |
+| Trabalho e previdência | PEC 287/2016 | 2 | Altera regras constitucionais sobre a seguridade social, aposentadorias, benefícios e assistência social. |
 | Trabalho e previdência | PL 1663/2023 | 2 | Revoga dispositivos da Consolidação das Leis do Trabalho. |
 | Trabalho e previdência | PL 4322/2024 | 2 | Garante liberdade de manifestação política de trabalhadores no interior de empresas privadas. |
 | Trabalho e previdência | PL 5756/2023 | 2 | Obriga empresas com mais de 50 funcionários a manterem vestiário feminino. |
@@ -590,6 +597,8 @@ Proposições por trás de cada tema:
 | Trabalho e previdência | REQ 4625/2025 | 1 | Requerimento sobre o PL 2947/2025 - Atribui às comissões de prevenção de acidentes o dever de promover educação climática nas empresas. |
 | Trabalho e previdência | REQ 4890/2024 | 1 | Requer urgência para projeto de lei que regulamenta a profissão de alpinista industrial. |
 | Trabalho e previdência | REQ 50/2026 | 1 | Requerimento sobre o PL 6601/2025 - Regulamenta a profissão de trabalhador em refeições coletivas. |
+| Trabalho e previdência | REQ 5540/2025 | 1 | Requer urgência para projeto que regulamenta a profissão de doula. |
+| Transporte e cidades | PL 8085/2014 | 2 | Torna obrigatória a prática de direção veicular em vias públicas na formação de novos motoristas. |
 | Transporte e cidades | MPV 1343/2026 | 1 | Obriga o cadastramento de operações de transporte de cargas e a geração de código identificador para fiscalizar pisos mínimos. |
 | Transporte e cidades | PEC 25/2023 | 1 | Regulamenta o direito ao transporte e autoriza criação de taxa pelo uso do sistema viário para financiar transporte coletivo. |
 | Transporte e cidades | PL 420/2025 | 1 | Institui programa nacional para promover infraestruturas sustentáveis e resilientes. |
@@ -633,7 +642,7 @@ Proposições por trás de cada tema:
 
 ## Limitações
 
-- **Poucas votações nominais** (798 em 180 dias, num ano eleitoral). As perguntas 1, 2 e 4 têm uma base pequena.
+- **Poucas votações nominais** (802 em 180 dias, num ano eleitoral). As perguntas 1, 2 e 4 têm uma base pequena.
 - **Não votar não é faltar:** a API lista só quem votou. Faltas exigiriam a lista de presença, que não foi extraída.
 - **Partido do voto:** as análises usam `fato_voto.sk_partido`, o partido no momento do voto, e não o partido atual do deputado.
 - **Coesão pela maioria simples:** abstenção e obstrução ficam de fora da conta.

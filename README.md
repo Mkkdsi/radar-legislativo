@@ -5,8 +5,8 @@ classifica cada proposição por tema com IA, monta um modelo estrela e publica 
 responde "o que a Câmara prioriza, quando vota, quem vence e quanto cada deputado gasta".**
 
 Projeto do Data Challenge da pós em Engenharia de Dados. Python, PostgreSQL (Supabase), Gemini,
-GitHub Actions e n8n. Janela móvel de **2 anos** (os números abaixo são de 08/12/2026: de
-09/12/2024 a 08/12/2026).
+GitHub Actions e n8n. Janela móvel de **2 anos** (os números abaixo são de 11/12/2026: de
+09/12/2024 a 10/12/2026).
 
 **Para ver o resultado:** abra [dashboard/radar_legislativo.html](dashboard/radar_legislativo.html)
 no navegador. É um arquivo só, sem internet nem instalação, e tem modo apresentação (▶ Apresentar, teclas ← →).
@@ -57,8 +57,8 @@ flowchart LR
 
 | Tela | Manchete (calculada) |
 |---|---|
-| Panorama | Em 2 anos, a Câmara fez **24.927 votações e aprovou 96%** delas |
-| Prioridades | A Câmara votou **619 projetos de "Homenagens e datas comemorativas" e só 407 de "Estado, política e instituições"**, mesmo com quase o dobro de propostas de Estado (1.198 × 667) |
+| Panorama | Em 2 anos, a Câmara fez **24.942 votações e aprovou 96%** delas |
+| Prioridades | A Câmara votou **619 projetos de "Homenagens e datas comemorativas" e só 407 de "Estado, política e instituições"**, mesmo com quase o dobro de propostas de Estado (1.198 × 669) |
 | Calendário eleitoral | Em **outubro de 2026, mês da eleição, 220 votações, 88% menos que em outubro de 2025** (1.878) |
 | Transparência | Em **96,8% das votações não há registro** de como o seu deputado votou |
 | Quem decide | A **direita independente vence 99%** das votações; a **direita de oposição (PL e NOVO), só 47%** |
@@ -93,10 +93,10 @@ dimensões". O voto guarda o **partido no momento do voto**, e não o atual. Dia
 | Carga por upsert numa transação única | Rodar de novo não duplica nada, e uma falha deixa o banco como estava |
 | Gold recriada inteira, com 6 conferências | É pequena; recriar é mais simples que atualizar aos pedaços. Se uma soma não bater, nada muda |
 | IA com lista fixa de 16 temas, temperatura 0 e JSON validado | Mesmo critério para tudo, comparável no tempo; o prompt é versionado (v1, v2...) |
-| Gemini Flash-Lite no free tier, em lotes de 20 | Custo real US$ 0; tokens medidos mostram que seria US$ 6,09 no plano pago (2 anos inteiros) |
+| Gemini Flash-Lite no free tier, em lotes de 20 | Custo real US$ 0; tokens medidos mostram que seria US$ 6,57 no plano pago (2 anos inteiros) |
 | Requerimento que cita um projeto **herda o tema** dele | Evita 157 chamadas à IA e dá o mesmo tema ao pedido e ao projeto |
 | Votação ligada à proposição pelo **começo do id** (`2655570-39`) | O campo da API vem vazio em 71% das votações; com a regra, 100% ficam ligadas |
-| **Janela de 2 anos**, carga inicial + rotina incremental | 180 dias de ano eleitoral tinham só 62 votações nominais; com 2 anos são 795, e dá para comparar outubro de 2026 com outubro de 2025 |
+| **Janela de 2 anos**, carga inicial + rotina incremental | 180 dias de ano eleitoral tinham só 62 votações nominais; com 2 anos são 802, e dá para comparar outubro de 2026 com outubro de 2025 |
 | Votações pedidas com **um dia a mais no `dataFim`** | A API quase ignora o próprio último dia (em 07/05/2025: 3 votações com `dataFim`=07/05 e 228 com 08/05). A conferência mês a mês achou 879 votações perdidas, já recuperadas |
 | Cota parlamentar comparada com a **mediana dos deputados do mesmo estado** | O teto da cota muda com a distância até Brasília; comparar em reais puros só mostraria quem mora longe |
 | Valor da cota recalculado e **CPF fora da tabela** | A API manda o valor reembolsado com o sinal trocado em 73% das notas; o CPF de fornecedor pessoa física fica só na bronze |
@@ -109,9 +109,9 @@ dimensões". O voto guarda o **partido no momento do voto**, e não o atual. Dia
 - **Prompt:** [prompts/classificacao_v1.md](prompts/classificacao_v1.md). Ele define os 16 temas
   + "Outros", as regras de desempate (por exemplo, mexer em imposto é sempre `tributacao`), o
   formato do resumo e o grau de confiança. Um teste garante que o prompt e o código usam a mesma lista.
-- **Resultado:** 5.959 proposições classificadas (5.802 pela IA e 157 por herança), em 298 chamadas.
-- **Concordância com os temas oficiais da Câmara** (4.672 projetos): **92,9%** no critério amplo e
-  71,1% no estrito. A diferença é explicável: a Câmara põe primeiro a área administrativa, e a
+- **Resultado:** 26.326 proposições classificadas, 100% da base (25.184 pela IA e 1.142 por herança), em 1.319 chamadas.
+- **Concordância com os temas oficiais da Câmara** (5.272 projetos): **92,6%** no critério amplo e
+  73,1% no estrito. A diferença é explicável: a Câmara põe primeiro a área administrativa, e a
   nossa regra escolhe a área do efeito.
 - **Revisão manual:** 60 classificações de confiança "alta" sorteadas (semente 42):
   **57 certas, 3 parciais, 0 erradas, ou seja, 95% de acerto estrito** (margem de cerca de ±5,5 pontos).
@@ -135,7 +135,7 @@ independentes. As regras estão em [src/posicao_partidos.py](src/posicao_partido
 
 ### Limitações
 
-- **Poucas votações nominais:** só 798 das 24.927 votações registram o voto de cada deputado; o
+- **Poucas votações nominais:** só 802 das 24.942 votações registram o voto de cada deputado; o
   resto é simbólico. A análise de partidos usa as 625 nominais do Plenário.
 - **A revisão manual tem só 60 casos:** o acerto de 95% tem margem de cerca de ±5,5 pontos, e 54
   dos 60 julgamentos foram feitos por IA, não por uma pessoa.
@@ -441,6 +441,18 @@ n8n (no seu PC, 6h de Brasília) --chama a API do GitHub--> GitHub Actions
   - **Alerta diário no Telegram**, depois que a rotina termina. Ele roda
     [sql/resumo_diario.sql](sql/resumo_diario.sql) (só leitura) e informa a data, as proposições
     novas, os 3 temas mais frequentes, as votações novas e qualquer etapa que falhou.
+
+    ![Alerta no Telegram de 10/12/2026](docs/prints/telegram_alerta_10dez.png)
+
+    *Alerta real de 10/12: a rotina trouxe 148 proposições e 322 votações, e o aviso mostra que a
+    IA falhou (o Gemini respondeu 503). A falha não parou a carga, e a classificação foi retomada
+    depois, do ponto em que parou.*
+
+    ![Execução das 6h no n8n em 10/12/2026](docs/prints/n8n_execucao.png)
+
+    *A mesma rotina vista no n8n: disparo às 6h, chamada ao GitHub, espera de 45 min, conferência
+    do status e das etapas, resumo no banco e envio no Telegram, todos com ✓ (45 min no total).*
+
   - **Nenhum token no arquivo:** ficam todos nas **Credentials** do n8n.
     - **GitHub:** token fine-grained, só deste repositório, com permissão **Actions: Read and
       write**. Vai como cabeçalho `Authorization` com o valor `Bearer <token>`.
@@ -612,12 +624,12 @@ complemento da [Camada gold](#camada-gold):
 
 | | Valor |
 |---|---|
-| Proposições classificadas | **24.517**: **100% dos 17.614 projetos** (PL, PLP, MPV e PEC), 6.320 dos 8.115 REQ e os 583 SLD. Os 1.795 REQ restantes entram nas rotinas seguintes (a cota diária gratuita do Gemini acabou em 10/12) |
-| Pela IA / por herança | 23.375 pela IA e **1.142 REQ por herança** (sem custo) |
-| Chamadas ao Gemini | 1.224, incluindo o teste e as novas tentativas |
-| Tokens | 4.819.793 de entrada e 1.863.000 de saída (286 por proposição) |
+| Proposições classificadas | **26.326, ou seja, 100%**: os 17.627 projetos (PL, PLP, MPV e PEC), os 8.116 REQ e os 583 SLD (base completa em 11/12/2026) |
+| Pela IA / por herança | 25.184 pela IA e **1.142 REQ por herança** (sem custo) |
+| Chamadas ao Gemini | 1.319, incluindo o teste e as novas tentativas |
+| Tokens | 5.197.189 de entrada e 2.010.318 de saída (286 por proposição) |
 | Custo real | **US$ 0** |
-| Custo equivalente no plano pago | **US$ 6,09** no total, cerca de **US$ 0,26 por mil proposições** |
+| Custo equivalente no plano pago | **US$ 6,57** no total, cerca de **US$ 0,26 por mil proposições** |
 | Rotina diária, estimativa por mês | cerca de 1.100 proposições novas, **US$ 0,29** no plano pago (cabe folgado no free tier) |
 
 Os totais ficam em `controle.execucoes_ia` (uma linha por execução) e o rateio por proposição em
@@ -626,44 +638,46 @@ Os totais ficam em `controle.execucoes_ia` (uma linha por execução) e o rateio
 
 ### Resultado e concordância com a Câmara
 
-Projetos (PL, PLP, MPV e PEC):
+Base completa em 11/12/2026: **26.326 proposições com tema** (100% de cada tipo).
+
+Projetos (PL, PLP, MPV e PEC), 17.627:
 
 | Tema principal | Proposições | % |
 |---|---|---|
-| Segurança pública e justiça criminal | 553 | 12,4% |
-| Educação, cultura e esporte | 475 | 10,6% |
-| Saúde | 464 | 10,4% |
-| Direitos humanos e assistência social | 424 | 9,5% |
-| Economia, negócios e consumidor | 369 | 8,2% |
-| Estado, política e instituições | 368 | 8,2% |
-| Trabalho e previdência | 312 | 7,0% |
-| Transporte e cidades | 298 | 6,7% |
-| Homenagens e datas comemorativas | 285 | 6,4% |
-| Tecnologia, IA e comunicações | 212 | 4,7% |
-| Meio ambiente e clima | 181 | 4,0% |
-| Tributação | 175 | 3,9% |
-| Agropecuária e agronegócio | 123 | 2,7% |
-| Orçamento e contas públicas | 120 | 2,7% |
-| Energia e mineração | 71 | 1,6% |
-| Saneamento | 45 | 1,0% |
-| Outros | 1 | 0,0% |
+| Segurança pública e justiça criminal | 2.586 | 14,7% |
+| Saúde | 1.800 | 10,2% |
+| Educação, cultura e esporte | 1.690 | 9,6% |
+| Economia, negócios e consumidor | 1.494 | 8,5% |
+| Estado, política e instituições | 1.469 | 8,3% |
+| Trabalho e previdência | 1.406 | 8,0% |
+| Direitos humanos e assistência social | 1.349 | 7,7% |
+| Transporte e cidades | 1.065 | 6,0% |
+| Homenagens e datas comemorativas | 1.050 | 6,0% |
+| Tributação | 881 | 5,0% |
+| Tecnologia, IA e comunicações | 814 | 4,6% |
+| Meio ambiente e clima | 694 | 3,9% |
+| Agropecuária e agronegócio | 442 | 2,5% |
+| Orçamento e contas públicas | 421 | 2,4% |
+| Energia e mineração | 299 | 1,7% |
+| Saneamento | 156 | 0,9% |
+| Outros | 11 | 0,1% |
 
 Requerimentos e sugestões ao orçamento (fora da concordância, porque a Câmara quase não dá tema
 oficial a esses tipos):
 
 | Tipo | Na base | Pela IA | Por herança | Temas mais comuns |
 |---|---|---|---|---|
-| REQ | 878 | 741 | 137 | Estado e instituições (149), Segurança pública (104), Homenagens (98) |
-| SLD | 271 | 271 | 0 | Orçamento e contas públicas (194), Outros (27), Estado e instituições (22) |
+| REQ | 8.116 | 6.974 | 1.142 | Saúde (1.033), Homenagens (962), Estado e instituições (947) |
+| SLD | 583 | 583 | 0 | Orçamento e contas públicas (397), Estado e instituições (50), Outros (31) |
 
-Duas medidas de concordância, calculadas sobre os 4.433 projetos que têm tema oficial:
+Duas medidas de concordância, calculadas sobre os 5.272 projetos que têm tema oficial:
 
-- **Ampla (métrica principal): 92,8%** (4.115 de 4.433). O tema principal da IA está entre os
+- **Ampla (métrica principal): 92,6%** (4.882 de 5.272). O tema principal da IA está entre os
   temas oficiais da proposição, já traduzidos para a nossa lista.
-- **Estrita: 70,8%** (1.867 de 2.638). O tema principal da IA é **o tema oficial mais relevante**.
+- **Estrita: 73,1%** (2.272 de 3.107). O tema principal da IA é **o tema oficial mais relevante**.
   - **Quando ela se aplica:** a Câmara numera a relevância dos temas (0 = mais relevante, depois
-    1, 2...), mas em **40,5%** das proposições (1.795) põe todos os temas empatados em 0. Com
-    empate não existe "o mais relevante", então a estrita só é medida nas outras 2.638. As
+    1, 2...), mas em **41,1%** das proposições (2.165) põe todos os temas empatados em 0. Com
+    empate não existe "o mais relevante", então a estrita só é medida nas outras 3.107. As
     proposições mais antigas, trazidas pelas votações, empatam mais.
   - **Correção do piloto:** no piloto, 4 das 5 proposições tinham empate, e isso dava a impressão
     de que quase sempre seria assim. Na base completa, a maioria tem um tema mais relevante.
@@ -808,7 +822,7 @@ ORDER BY COUNT(*) DESC;
 
 ### Limitações
 
-- **Poucas votações nominais:** 798 em 2 anos (de 24.927 votações). As análises de voto
+- **Poucas votações nominais:** 802 em 2 anos (de 24.942 votações). As análises de voto
   individual têm uma base menor do que o total sugere.
 - **Não votar não é faltar:** a API lista só quem votou. Calcular faltas exigiria extrair a lista
   de presença.
