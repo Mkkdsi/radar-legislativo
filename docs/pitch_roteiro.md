@@ -18,7 +18,8 @@ deste roteiro.
 
 ## Slide 1: O problema (1:00)
 
-**O que mostrar:** a tela **1 Panorama**.
+**O que mostrar:** a tela **1 Panorama**, com o período **2 anos** escolhido no topo (o painel abre
+em 2026; todos os números deste roteiro são da visão "2 anos").
 
 **Fala:**
 > "Os dados da Câmara são abertos, mas não respondem sozinhos a perguntas simples. De que tratam
@@ -28,7 +29,13 @@ deste roteiro.
 >
 > O Radar Legislativo junta, limpa e organiza esses dados todo dia e responde a essas perguntas
 > num painel. Um primeiro achado: em 2 anos, a Câmara fez mais de 24 mil votações e aprovou 96%.
-> Aprovar é a regra. O filtro de verdade é o que entra na pauta."
+> Aprovar é a regra. O filtro de verdade é o que entra na pauta.
+>
+> E dá para comparar os anos: em 2026, ano de eleição, 9 partidos votaram mais vezes com o Governo
+> do que em 2025. O PRD foi de 51% para 70%."
+
+*(aponte o quadro **2025 × 2026** no Panorama; no topo, os botões 2025 e 2026 mostram cada ano
+separado)*
 
 ---
 
@@ -64,11 +71,9 @@ e aponte **o que está em destaque** no gráfico: só o que a manchete cita tem 
 **Fala (uma frase por tela):**
 
 - **2 Prioridades:**
-  > "A Câmara votou 265 projetos de Homenagens e datas comemorativas e só 97 de Tecnologia, IA e
-  > comunicações, mesmo com mais propostas de tecnologia. Homenagens são poucas no que se propõe e
-  > muitas no que se vota."
-  >
-  > *(número parcial em 08/12: confira na tela, depois que a IA terminar)*
+  > "Em 2 anos, a Câmara votou 619 projetos de Homenagens e datas comemorativas e só 407 de Estado,
+  > política e instituições, mesmo com quase o dobro de propostas sobre o Estado. Homenagens são 5%
+  > do que se propõe e 9% do que se vota."
 - **3 Calendário eleitoral:**
   > "Em outubro de 2026, mês da eleição, foram 220 votações: 88% menos que em outubro de 2025. O
   > calendário eleitoral pesa."
@@ -106,8 +111,8 @@ o quadro "Quanto custa a IA".
 > poucos dólares: menos de 30 centavos de dólar por mil proposições, e manter em dia custaria
 > centavos por mês. Quase todo o custo vem da resposta do modelo, não do texto que eu mando."
 >
-> *(mostre o quadro **"Quanto custa a IA"** e leia os valores na tela: em 09/12, ainda parcial, eram
-> US$ 0,26 por mil proposições e cerca de US$ 0,28 por mês)*
+> *(mostre o quadro **"Quanto custa a IA"**: US$ 6,09 para classificar os 2 anos, US$ 0,26 por mil
+> proposições e cerca de US$ 0,29 por mês para manter em dia)*
 
 ---
 
@@ -145,6 +150,8 @@ o quadro "Quanto custa a IA".
 ## Checklist antes de apresentar
 
 - [ ] Regenerar o painel (`python -m src.dashboard`) e conferir os números de cada manchete.
+- [ ] Escolher o período **2 anos** no topo **antes** de entrar no modo apresentação (trocar o
+  período recarrega a página e sai da tela cheia).
 - [ ] Testar o modo apresentação (▶ Apresentar, ← →) no computador da apresentação.
 - [ ] Deixar um deputado já escolhido na tela 6 (o seletor começa no primeiro da lista).
 - [ ] Ter o README aberto numa aba, caso perguntem do modelo estrela ou das decisões.

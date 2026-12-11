@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radar Legislativo</title>
+<meta name="claude:search" content="Painel interativo sobre a Câmara dos Deputados: votações, temas dos projetos classificados por IA, calendário eleitoral, transparência do voto, comportamento dos partidos e cota parlamentar. O leitor escolhe o período (2025, 2026 ou 2 anos) e navega por telas com manchetes, gráficos de barras e tabelas. Também serve como apresentação em tela cheia.">
 <!-- Gerado por `python -m src.dashboard` a partir de src/dashboard_template.html. Não edite o .html gerado. -->
 <style>
 :root {
@@ -53,6 +54,12 @@ h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
 button, select { font: inherit; color: var(--text); }
 .btn { background: transparent; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 14px; }
 .btn:hover { background: var(--hover); }
+.anos { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.anos button { background: transparent; border: 0; border-right: 1px solid var(--border); padding: 6px 12px; cursor: pointer; font-size: 14px; color: inherit; }
+.anos button:last-child { border-right: 0; }
+.anos button:hover { background: var(--hover); }
+.anos button[aria-pressed="true"] { background: var(--destaque); color: #fff; font-weight: 600; }
+.comp td.sobe { color: var(--destaque); font-weight: 600; }
 nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; cursor: pointer;
   color: var(--text-2); white-space: nowrap; font-size: 14px; }
@@ -254,6 +261,7 @@ body.apresentacao .waffle-txt p { font-size: 20px; }
         <div class="sub" id="periodo"></div>
       </div>
       <div class="acoes">
+        <div class="anos" id="anos" role="group" aria-label="Período"></div>
         <span id="contador" aria-live="polite"></span>
         <button class="btn" id="btn-apresentar" type="button" title="Tela cheia; use ← → para trocar de tela">▶ Apresentar</button>
         <button class="btn" id="btn-tema" type="button" aria-label="Alternar tema claro/escuro">◐ Tema</button>
@@ -270,6 +278,11 @@ body.apresentacao .waffle-txt p { font-size: 20px; }
   <p class="manchete" id="panorama-manchete"></p>
   <p class="apoio" id="panorama-apoio"></p>
   <div class="tiles" id="panorama-tiles"></div>
+  <div class="card" id="comp-card" hidden>
+    <div class="card-topo"><h3 id="comp-titulo"></h3><span id="comp-info"></span></div>
+    <p class="apoio" id="comp-apoio"></p>
+    <div class="rolagem comp" id="comp-tabela"></div>
+  </div>
   <p class="rotulo">O que mais os dados mostram</p>
   <div class="dores" id="panorama-cards"></div>
   <p class="bussola"><b>Por que importa</b><span>Aprovar é a regra. O que decide o destino de um projeto é conseguir entrar na pauta de votação.</span></p>
@@ -438,7 +451,16 @@ body.apresentacao .waffle-txt p { font-size: 20px; }
 <div id="tip" role="tooltip"></div>
 
 <script>
-const D = /*__DADOS__*/;
+const TODOS = /*__DADOS__*/;
+// Período: "#<tela>-<período>" no endereço (ex.: #decide-2025); se não vier no endereço, o último
+// escolhido neste navegador; senão, o ano mais recente.
+const PERIODO = (() => {
+  let p = location.hash.slice(1).split("-")[1];
+  if (!p) { try { p = sessionStorage.getItem("radar-periodo"); } catch (e) {} }
+  return p && TODOS.periodos[p] ? p : TODOS.padrao;
+})();
+const D = Object.assign({}, TODOS, TODOS.periodos[PERIODO]);
+const NOME_PERIODO = p => p === "todos" ? "2 anos" : p;
 
 // ---------- utilidades ----------
 const fmt = n => n == null ? "—" : Number(n).toLocaleString("pt-BR");
@@ -535,7 +557,7 @@ function abrirAba(i) {
   abaAtual = (i + ABAS.length) % ABAS.length;
   ABAS.forEach(([a], j) => { $("t-" + a).hidden = j !== abaAtual; $("aba-" + a).setAttribute("aria-selected", j === abaAtual); });
   texto("contador", (abaAtual + 1) + " / " + ABAS.length);
-  try { history.replaceState(null, "", "#" + ABAS[abaAtual][0]); } catch (e) {}
+  try { history.replaceState(null, "", "#" + ABAS[abaAtual][0] + "-" + PERIODO); } catch (e) {}
   esconderTip();
   window.scrollTo(0, 0);
 }
@@ -559,6 +581,18 @@ $("btn-tema").addEventListener("click", () => {
   desenharCalor();  // o mapa de calor calcula as cores em JS
 });
 try { const t = localStorage.getItem("radar-tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+// Trocar o período recarrega a página com os dados daquele período, na mesma tela
+[...TODOS.anos, "todos"].forEach(p => {
+  const b = el("button", {type: "button", "aria-pressed": p === PERIODO,
+    title: p === "todos" ? "Os dois anos juntos, com a comparação entre eles" : "Só o ano de " + p}, NOME_PERIODO(p));
+  b.addEventListener("click", () => {
+    if (p === PERIODO) return;
+    try { sessionStorage.setItem("radar-periodo", p); } catch (e) {}
+    location.hash = ABAS[abaAtual][0] + "-" + p;
+    location.reload();
+  });
+  $("anos").append(b);
+});
 $("btn-apresentar").addEventListener("click", () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => document.body.classList.toggle("apresentacao"));
@@ -572,7 +606,7 @@ document.addEventListener("fullscreenchange", () => {
 
 // ---------- dados e textos de apoio ----------
 const R = D.resumo, IA = D.ia, REV = D.ia.revisao, P = D.pauta, T = D.transparencia;
-texto("periodo", `Câmara dos Deputados · ${dataBR(R.inicio)} a ${dataBR(R.fim)} · atualizado em ${D.gerado_em}`);
+texto("periodo", `Câmara dos Deputados · ${PERIODO === "todos" ? "2 anos" : PERIODO} (${dataBR(R.inicio)} a ${dataBR(R.fim)}) · atualizado em ${D.gerado_em}`);
 texto("rodape", `Fonte: API de Dados Abertos da Câmara dos Deputados. Temas: classificação automática por IA (${IA.modelo}), sujeita a erros. ` +
   `Posição política dos partidos: ${D.fonte_posicao}. Todos os números são calculados a partir da camada gold. Gerado por python -m src.dashboard em ${D.gerado_em}.`);
 const pct0 = n => fmtPct(n, 0);
@@ -598,14 +632,16 @@ const comGrupo = s => D.grupo_partido[s] && ABREV[D.grupo_partido[s]] ? `${s} ($
 // Manchetes (todas calculadas): usadas na própria tela e nos cartões do panorama
 const totalAprov = D.meses.reduce((s, m) => s + m.aprovadas, 0);
 const totalRejeit = D.meses.reduce((s, m) => s + m.rejeitadas, 0);
-const fechados = D.meses.slice(0, -1);  // o último mês ainda está em andamento
+// o último mês só está em andamento se for o mês mais recente dos dados (2025 já fechou)
+const emCurso = D.meses.length && D.meses[D.meses.length - 1].ano_mes === TODOS.periodos.todos.resumo.fim.slice(0, 7);
+const fechados = emCurso ? D.meses.slice(0, -1) : D.meses;
 const mesMin = fechados.length ? fechados.reduce((a, m) => m.votacoes < a.votacoes ? m : a) : null;
 const mesPico = D.meses.reduce((a, m) => m.votacoes > a.votacoes ? m : a, D.meses[0]);
 const mesAno = am => `${mesLongo(am)} de ${am.slice(0, 4)}`;
 // Calendário: com mais de 1 ano de dados, compara o mês da eleição com o MESMO mês do ano
 // anterior (comparar com o mês mais fraco pegaria o recesso de janeiro, não a eleição).
 const mesEleicao = D.meses.find(m => m.ano_mes === D.mes_eleicao);
-const mesAnoAntes = mesEleicao ? D.meses.find(m => m.ano_mes === (+D.mes_eleicao.slice(0, 4) - 1) + D.mes_eleicao.slice(4)) : null;
+const mesAnoAntes = mesEleicao ? TODOS.periodos.todos.meses.find(m => m.ano_mes === (+D.mes_eleicao.slice(0, 4) - 1) + D.mes_eleicao.slice(4)) : null;
 const comparaEleicao = mesEleicao && mesAnoAntes && mesEleicao.votacoes < mesAnoAntes.votacoes;
 const destaquesCal = comparaEleicao ? [mesEleicao, mesAnoAntes, mesPico] : [mesMin, mesPico];
 const QD = D.quem_decide, QB = QD.base;
@@ -616,12 +652,15 @@ const unido = BL.slice().sort((a, b) => b.uniao - a.uniao);
 const resumoPartidos = ps => ps.length <= 3 ? listaBR(ps) : ps.slice(0, 3).join(", ") + " e outros";
 
 const H = {
+  // Em números absolutos quando o tema priorizado teve mais votados; senão, em proporção
   prioridades: P.mais && P.menos
-    ? `A Câmara votou ${fmt(P.mais.votadas)} projetos de ${aspas(P.mais.tema)} e só ${fmt(P.menos.votadas)} de ${aspas(P.menos.tema)}`
+    ? (P.mais.votadas > P.menos.votadas
+      ? `A Câmara votou ${fmt(P.mais.votadas)} projetos de ${aspas(P.mais.tema)} e só ${fmt(P.menos.votadas)} de ${aspas(P.menos.tema)}`
+      : `Proporcionalmente ao que se propõe, ${aspas(P.mais.tema)} chega à votação ${(P.mais.razao / P.menos.razao).toLocaleString("pt-BR", {maximumFractionDigits: 1})} vezes mais que ${aspas(P.menos.tema)}`)
     : "O que se propõe × o que se vota, por tema",
   calendario: comparaEleicao
     ? `Em ${mesAno(mesEleicao.ano_mes)}, mês da eleição, a Câmara fez ${fmt(mesEleicao.votacoes)} votações, ${pct0(100 * (1 - mesEleicao.votacoes / mesAnoAntes.votacoes))} menos que em ${mesAno(mesAnoAntes.ano_mes)} (${fmt(mesAnoAntes.votacoes)})`
-    : mesMin
+    : mesMin && !["01", "02"].includes(mesMin.ano_mes.slice(5, 7))  // jan/fev = recesso e abertura do ano legislativo
     ? `Em ${mesLongo(mesMin.ano_mes)}${mesMin.ano_mes === D.mes_eleicao ? ", mês da eleição," : ""} a Câmara quase parou: ${fmt(mesMin.votacoes)} votações. Em ${mesLongo(mesPico.ano_mes)}, foram ${fmt(mesPico.votacoes)}`
     : `${maiuscula(mesLongo(mesPico.ano_mes))} foi o mês com mais votações: ${fmt(mesPico.votacoes)}`,
   transparencia: `Em ${fmtPct(100 - T.pct_nominais)} das votações, não há registro de como o seu deputado votou`,
@@ -642,6 +681,33 @@ const H = {
     [fmtPct(100 * totalAprov / T.votacoes), "terminaram aprovadas"],
     [fmt(R.deputados_votaram), "deputados com voto registrado"],
   ]);
+  // "2 anos": os anos civis lado a lado
+  const anos = TODOS.anos, CP = TODOS.comparacao;
+  if (PERIODO === "todos" && anos.length >= 2) {
+    const [a0, a1] = anos.slice(-2), x = CP[a0], y = CP[a1];
+    $("comp-card").hidden = false;
+    texto("comp-titulo", `${a0} × ${a1}`);
+    info("comp-info", `Cada ano civil com os seus próprios dados. ${a1} vai até ${dataBR(TODOS.periodos[a1].resumo.fim)} (ano ainda em curso). Lado vencedor e comportamento vêm das votações nominais do Plenário de cada ano; governismo = % dos votos iguais à orientação do Governo (partidos com 50+ votos no ano).`);
+    const dif = (u, v) => u == null || v == null ? "—" : (v - u >= 0 ? "+" : "") + (v - u).toLocaleString("pt-BR", {maximumFractionDigits: 1}) + " p.p.";
+    const linhas = [
+      {item: "Votações", a: fmt(x.votacoes), b: fmt(y.votacoes), d: ""},
+      {item: "Terminaram aprovadas", a: fmtPct(x.pct_aprovadas), b: fmtPct(y.pct_aprovadas), d: dif(x.pct_aprovadas, y.pct_aprovadas)},
+      {item: "Com o voto de cada deputado registrado", a: fmtPct(x.pct_nominais), b: fmtPct(y.pct_nominais), d: dif(x.pct_nominais, y.pct_nominais)},
+      {item: "Votações nominais no Plenário", a: fmt(x.nominais_plenario), b: fmt(y.nominais_plenario), d: ""},
+      ...Object.keys(Object.assign({}, x.blocos, y.blocos)).filter(b => !b.startsWith("Fora")).map(b =>
+        ({item: `Lado vencedor: ${maiuscula(nomeBloco(b).replace(/^(a|o|os) /, ""))}`, a: fmtPct(x.blocos[b]), b: fmtPct(y.blocos[b]), d: dif(x.blocos[b], y.blocos[b])})),
+      {item: "Cota parlamentar por mês (todos os deputados)", a: fmtReais(x.cota_mensal), b: fmtReais(y.cota_mensal), d: `${x.cota_meses} × ${y.cota_meses} meses`},
+      {item: "Tema com mais projetos votados", a: x.mais_votado || "—", b: y.mais_votado || "—", d: ""},
+    ];
+    tabela("comp-tabela", [["item", ""], ["a", a0, 1], ["b", a1, 1], ["d", "Diferença", 1]], linhas);
+    // Governismo: os partidos que mais se aproximaram do Governo de um ano para o outro
+    const mud = Object.keys(y.governismo).filter(s => x.governismo[s] != null)
+      .map(s => ({s, d: y.governismo[s] - x.governismo[s]})).sort((u, v) => v.d - u.d);
+    const sobe = mud.filter(m => m.d >= 5);
+    texto("comp-apoio", sobe.length
+      ? `Em ${a1}, ano de eleição, ${sobe.length} partidos votaram mais vezes com o Governo do que em ${a0}. Os que mais mudaram: ${listaBR(sobe.slice(0, 3).map(m => `${m.s} (${pct0(x.governismo[m.s])} → ${pct0(y.governismo[m.s])})`))}.`
+      : `Os partidos votaram com o Governo em proporções parecidas nos dois anos.`);
+  }
   const c = limpar("panorama-cards");
   [["prioridades", "Prioridades"], ["calendario", "Calendário eleitoral"], ["transparencia", "Transparência"], ["decide", "Quem decide"], ["cota", "Cota parlamentar"]].filter(([id]) => H[id]).forEach(([id, nome]) => {
     const b = el("button", {class: "dor", type: "button"}, el("span", {class: "n"}, nome), el("span", {class: "achado"}, H[id]), el("span", {class: "ir"}, "Ver tela →"));
@@ -654,9 +720,9 @@ const H = {
 (function () {
   texto("prior-manchete", H.prioridades);
   if (P.mais && P.menos) {
-    const mais = P.menos.apresentadas > P.mais.apresentadas
+    const mais = P.menos.apresentadas > P.mais.apresentadas && P.menos.votadas < P.mais.votadas
       ? `Mesmo com mais propostas (${fmt(P.menos.apresentadas)} contra ${fmt(P.mais.apresentadas)}), ${aspas(P.menos.tema)} teve menos projetos votados. `
-      : "";
+      : `${aspas(P.menos.tema)} é ${pct0(P.menos.pct_apresentadas)} do que se propõe, mas só ${pct0(P.menos.pct_votadas)} do que se vota. `;
     texto("prior-apoio", mais + `${aspas(P.mais.tema)} é ${pct0(P.mais.pct_apresentadas)} do que se propõe e ${pct0(P.mais.pct_votadas)} do que se vota.`);
   }
   info("pauta-info", `Projetos de lei (PL, PLP, PEC e MPV) com tema dado pela IA. "Propõe": apresentados no período (${fmt(P.total_apresentadas)}). "Vota": tiveram pelo menos uma votação no período, em comissão ou no Plenário, mesmo que apresentados antes (${fmt(P.total_votadas)}); a tramitação leva anos, então só ${fmt(P.apresentadas_e_votadas)} dos apresentados no período já foram votados. Ordem: do tema que mais ganha espaço na votação ao que mais perde. A manchete só considera temas com pelo menos ${fmt(P.minimo)} propostas.`);
@@ -1034,7 +1100,7 @@ function desenharCalor() {
 
 // ---------- início ----------
 desenharVotacao(); desenharDeputados(); desenharCalor();
-const inicial = ABAS.findIndex(a => a[0] === location.hash.slice(1));
+const inicial = ABAS.findIndex(a => a[0] === location.hash.slice(1).split("-")[0]);
 abrirAba(inicial >= 0 ? inicial : 0);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", desenharCalor);
 </script>

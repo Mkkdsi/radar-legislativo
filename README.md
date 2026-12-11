@@ -49,7 +49,7 @@ flowchart LR
   uma transação única, então uma falha não deixa o banco pela metade.
 - **Cada camada é independente:** se a IA ou a gold falharem, os dados do dia continuam salvos e
   o que faltou é refeito na próxima execução.
-- **230 testes automáticos** rodam no GitHub Actions antes de qualquer carga.
+- **238 testes automáticos** rodam no GitHub Actions antes de qualquer carga.
 - **Conferido contra a fonte:** o total de votações do banco bate com o da API, mês a mês
   (24.605). Foi essa conferência que revelou um defeito da própria API (ver [Decisões](#decisões-e-por-quê)).
 
@@ -57,12 +57,16 @@ flowchart LR
 
 | Tela | Manchete (calculada) |
 |---|---|
-| Panorama | Em 2 anos, a Câmara fez **24.605 votações e aprovou 96%** delas |
-| Prioridades | A Câmara votou **265 projetos de "Homenagens e datas comemorativas" e só 97 de "Tecnologia, IA e comunicações"** (número parcial: a IA ainda classificava os projetos de 2025) |
+| Panorama | Em 2 anos, a Câmara fez **24.927 votações e aprovou 96%** delas |
+| Prioridades | A Câmara votou **619 projetos de "Homenagens e datas comemorativas" e só 407 de "Estado, política e instituições"**, mesmo com quase o dobro de propostas de Estado (1.198 × 667) |
 | Calendário eleitoral | Em **outubro de 2026, mês da eleição, 220 votações, 88% menos que em outubro de 2025** (1.878) |
 | Transparência | Em **96,8% das votações não há registro** de como o seu deputado votou |
 | Quem decide | A **direita independente vence 99%** das votações; a **direita de oposição (PL e NOVO), só 47%** |
-| Cota parlamentar | Em 24 meses, os deputados usaram **R$ 502,6 milhões** da cota; só **divulgação do mandato levou 37%** |
+| Cota parlamentar | Em 24 meses, os deputados usaram **R$ 505,3 milhões** da cota; só **divulgação do mandato levou 37%** |
+| 2025 × 2026 (Panorama, em "2 anos") | No ano da eleição, **9 partidos votaram mais com o Governo**; os que mais mudaram: **PRD (51% → 70%), Cidadania (54% → 67%) e União (60% → 72%)** |
+
+O painel tem um **seletor de período** no topo (2025, 2026 e 2 anos): a tabela acima é a visão
+"2 anos"; em cada ano, as manchetes são recalculadas só com os dados daquele ano.
 
 | | |
 |---|---|
@@ -89,7 +93,7 @@ dimensões". O voto guarda o **partido no momento do voto**, e não o atual. Dia
 | Carga por upsert numa transação única | Rodar de novo não duplica nada, e uma falha deixa o banco como estava |
 | Gold recriada inteira, com 6 conferências | É pequena; recriar é mais simples que atualizar aos pedaços. Se uma soma não bater, nada muda |
 | IA com lista fixa de 16 temas, temperatura 0 e JSON validado | Mesmo critério para tudo, comparável no tempo; o prompt é versionado (v1, v2...) |
-| Gemini Flash-Lite no free tier, em lotes de 20 | Custo real US$ 0; tokens medidos mostram que seria US$ 1,52 no plano pago |
+| Gemini Flash-Lite no free tier, em lotes de 20 | Custo real US$ 0; tokens medidos mostram que seria US$ 6,09 no plano pago (2 anos inteiros) |
 | Requerimento que cita um projeto **herda o tema** dele | Evita 157 chamadas à IA e dá o mesmo tema ao pedido e ao projeto |
 | Votação ligada à proposição pelo **começo do id** (`2655570-39`) | O campo da API vem vazio em 71% das votações; com a regra, 100% ficam ligadas |
 | **Janela de 2 anos**, carga inicial + rotina incremental | 180 dias de ano eleitoral tinham só 62 votações nominais; com 2 anos são 795, e dá para comparar outubro de 2026 com outubro de 2025 |
@@ -131,7 +135,7 @@ independentes. As regras estão em [src/posicao_partidos.py](src/posicao_partido
 
 ### Limitações
 
-- **Poucas votações nominais:** só 795 das 24.605 votações registram o voto de cada deputado; o
+- **Poucas votações nominais:** só 798 das 24.927 votações registram o voto de cada deputado; o
   resto é simbólico. A análise de partidos usa as 625 nominais do Plenário.
 - **A revisão manual tem só 60 casos:** o acerto de 95% tem margem de cerca de ±5,5 pontos, e 54
   dos 60 julgamentos foram feitos por IA, não por uma pessoa.
@@ -162,7 +166,7 @@ independentes. As regras estão em [src/posicao_partidos.py](src/posicao_partido
 ```powershell
 python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
 copy .env.example .env            # preencha DATABASE_URL e GEMINI_API_KEY (nunca vai para o Git)
-python -m pytest -q               # 230 testes
+python -m pytest -q               # 238 testes
 python -m src.extracao --incremental   # rotina do dia: API → bronze → silver → IA → gold
 python -m src.historico_plenario  # (uma vez) 2 anos de votações nominais do Plenário e orientações
 python -m src.despesas_deputados --meses 24   # (uma vez) 24 meses da cota parlamentar
@@ -443,8 +447,8 @@ n8n (no seu PC, 6h de Brasília) --chama a API do GitHub--> GitHub Actions
     - **Telegram:** o token do bot.
     - **Banco:** o usuário só leitura `leitor_n8n` (ver [Acesso só leitura](#acesso-só-leitura-ao-banco)).
   - O `chatId` vem como `COLE_AQUI_O_SEU_CHAT_ID` e é preenchido no próprio n8n.
-  - `n8n/rotina_diaria_n8n.json` é a versão antiga, só com o disparo (sem alerta). **Só um dos dois
-    fluxos pode ficar ligado**, senão a rotina dispara duas vezes às 6h.
+  - **Só um fluxo pode ficar ligado** no n8n: se houver outro com o mesmo disparo, a rotina roda
+    duas vezes às 6h.
 
 #### Configurando o alerta no Telegram (passo a passo)
 
@@ -603,18 +607,18 @@ calcula **quanto custaria no plano pago**. Os preços usados:
 |---|---|---|---|
 | `gemini-3.5-flash-lite` (plano pago, Standard) | **US$ 0,30** | **US$ 2,50** | **01/12/2026**, em aistudio.google.com/docs/pricing |
 
-Resultado da classificação completa (01/12/2026), incluindo as proposições votadas trazidas pelo
+Resultado da classificação dos 2 anos (10/12/2026), incluindo as proposições votadas trazidas pelo
 complemento da [Camada gold](#camada-gold):
 
 | | Valor |
 |---|---|
-| Proposições classificadas | **5.625** (100% da silver): 4.476 PL, PLP, MPV e PEC, 878 REQ e 271 SLD |
-| Pela IA / por herança | 5.488 pela IA e **137 REQ por herança** (sem custo) |
-| Chamadas ao Gemini | 281, em 4 execuções, incluindo o teste e as novas tentativas |
-| Tokens | 1.133.113 de entrada e 437.756 de saída |
+| Proposições classificadas | **24.517**: **100% dos 17.614 projetos** (PL, PLP, MPV e PEC), 6.320 dos 8.115 REQ e os 583 SLD. Os 1.795 REQ restantes entram nas rotinas seguintes (a cota diária gratuita do Gemini acabou em 10/12) |
+| Pela IA / por herança | 23.375 pela IA e **1.142 REQ por herança** (sem custo) |
+| Chamadas ao Gemini | 1.224, incluindo o teste e as novas tentativas |
+| Tokens | 4.819.793 de entrada e 1.863.000 de saída (286 por proposição) |
 | Custo real | **US$ 0** |
-| Custo equivalente no plano pago | **US$ 1,43** no total, cerca de **US$ 0,00026 por proposição** |
-| Rotina diária, estimativa por mês | cerca de 550 projetos e 190 REQ/SLD novos, **US$ 0,20** no plano pago e cerca de 37 chamadas (cabe folgado no free tier) |
+| Custo equivalente no plano pago | **US$ 6,09** no total, cerca de **US$ 0,26 por mil proposições** |
+| Rotina diária, estimativa por mês | cerca de 1.100 proposições novas, **US$ 0,29** no plano pago (cabe folgado no free tier) |
 
 Os totais ficam em `controle.execucoes_ia` (uma linha por execução) e o rateio por proposição em
 `silver.proposicoes_classificacao_ia`. O resumo atualizado sai em
@@ -804,7 +808,7 @@ ORDER BY COUNT(*) DESC;
 
 ### Limitações
 
-- **Poucas votações nominais:** 795 em 2 anos (de 24.605 votações). As análises de voto
+- **Poucas votações nominais:** 798 em 2 anos (de 24.927 votações). As análises de voto
   individual têm uma base menor do que o total sugere.
 - **Não votar não é faltar:** a API lista só quem votou. Calcular faltas exigiria extrair a lista
   de presença.
@@ -899,6 +903,13 @@ python -m src.dashboard --schema-teste  # lê os schemas *_teste
   (e ao `historico`). Se os dados mudam, as frases mudam junto.
 - **Duas partes:** 6 telas de conteúdo para o leitor (Panorama, Prioridades, Calendário
   eleitoral, Transparência, Quem decide, Cota parlamentar) e "Sobre os dados", com a parte técnica.
+- **Seletor de período por ano civil** (no topo): **2025**, **2026** (ano em curso, abre por
+  padrão) e **2 anos**. Cada ano mostra só os seus dados em todas as telas; "2 anos" junta tudo e
+  ganha, no Panorama, a comparação **2025 × 2026** (votações, aprovação, voto registrado, lado
+  vencedor de cada bloco, cota por mês, tema mais votado e os partidos que mais mudaram o
+  governismo). Só ganha um ano próprio o ano com dados desde janeiro: as semanas de dez/2024
+  entram apenas em "2 anos". O Python calcula os três períodos e o painel troca entre eles pelo
+  endereço (`#decide-2025`), sem servidor. "Sobre os dados" é igual nos três.
 - **Custo de tokens da IA** (em "Sobre os dados"): custo equivalente no plano pago, custo por mil
   proposições, tokens e chamadas, quanto vem da entrada e da saída, e a estimativa mensal para
   manter a classificação em dia. Vem de `controle.execucoes_ia`, com os preços de

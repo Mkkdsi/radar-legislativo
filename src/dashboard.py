@@ -49,10 +49,22 @@ MIN_APRESENTADAS_PAUTA = 50  # manchete da dor 2: só temas com pelo menos 50 pr
 # CONSULTAS (o schema entra como parâmetro: gold ou gold_teste)
 # =============================================================================
 
-def consultas(g):
+def filtro_ano(g, ano, alias="f"):
+    """Trecho ' AND ...' que limita as linhas de um fato (alias `alias`) a um ano civil."""
+    if ano is None:
+        return ""
+    return f" AND {alias}.sk_data IN (SELECT sk_data FROM {g}.dim_data WHERE ano = {int(ano)})"
+
+
+def consultas(g, ano=None):
+    """`ano`: None = o período todo (2 anos); 2025, 2026... = só aquele ano civil."""
+    fa = filtro_ano(g, ano)
+    # proposição apresentada no período (e, com ano, apresentada naquele ano)
+    no_periodo = f"pr.origem = '{ORIGEM_NO_PERIODO}'" + (
+        f" AND extract(year FROM pr.data_apresentacao) = {int(ano)}" if ano is not None else "")
     base_sim_nao = (f"SELECT f.id_votacao, f.sk_partido, f.sk_deputado, f.tipo_voto "
                     f"FROM {g}.fato_voto f WHERE NOT f.tipo_voto_indisponivel "
-                    f"AND f.tipo_voto IN ('sim', 'nao') AND f.sk_partido > 0")
+                    f"AND f.tipo_voto IN ('sim', 'nao') AND f.sk_partido > 0{fa}")
     maioria = (f"SELECT id_votacao, sk_partido, mode() WITHIN GROUP (ORDER BY tipo_voto) "
                f"AS voto_maioria FROM base GROUP BY 1, 2")
     sem_tema = ", ".join(f"'{t}'" for t in SEM_TEMA)
@@ -63,20 +75,21 @@ def consultas(g):
             for t in ["dim_partido", "dim_deputado", "dim_proposicao", "fato_votacao", "fato_voto"]),
         "resumo": (f"SELECT min(d.data) AS inicio, max(d.data) AS fim, "
                    f"count(*) FILTER (WHERE f.nominal) AS nominais, "
-                   f"(SELECT count(DISTINCT sk_deputado) FROM {g}.fato_voto) AS deputados_votaram "
-                   f"FROM {g}.fato_votacao f JOIN {g}.dim_data d USING (sk_data)"),
+                   f"(SELECT count(DISTINCT f.sk_deputado) FROM {g}.fato_voto f WHERE true{fa}) "
+                   f"AS deputados_votaram "
+                   f"FROM {g}.fato_votacao f JOIN {g}.dim_data d USING (sk_data) WHERE true{fa}"),
         "nominais": (f"SELECT f.id_votacao, d.data, pr.identificacao, pr.sigla_tipo, "
                      f"pr.tema_ia_nome AS tema, pr.resumo_ia, f.descricao, f.aprovada, "
                      f"f.qtd_votos, f.qtd_sim, f.qtd_nao "
                      f"FROM {g}.fato_votacao f JOIN {g}.dim_data d USING (sk_data) "
                      f"JOIN {g}.dim_proposicao pr USING (sk_proposicao) "
-                     f"WHERE f.nominal AND NOT f.votos_indisponiveis AND f.qtd_votos > 0 "
+                     f"WHERE f.nominal AND NOT f.votos_indisponiveis AND f.qtd_votos > 0{fa} "
                      f"ORDER BY d.data DESC, f.id_votacao"),
         "nominais_partido": (f"SELECT f.id_votacao, p.sigla, sum(f.voto_sim) AS sim, "
                              f"sum(f.voto_nao) AS nao, sum(f.voto_abstencao) AS abstencao, "
                              f"sum(f.voto_obstrucao) AS obstrucao "
                              f"FROM {g}.fato_voto f JOIN {g}.dim_partido p USING (sk_partido) "
-                             f"WHERE NOT f.tipo_voto_indisponivel AND f.sk_partido > 0 "
+                             f"WHERE NOT f.tipo_voto_indisponivel AND f.sk_partido > 0{fa} "
                              f"GROUP BY 1, 2"),
         "coesao": (f"WITH base AS ({base_sim_nao}), maioria AS ({maioria}) "
                    f"SELECT p.sigla, count(*) AS votos, "
@@ -98,19 +111,19 @@ def consultas(g):
                   f"count(*) FILTER (WHERE f.aprovada = false) AS rejeitadas, "
                   f"count(*) FILTER (WHERE f.aprovada IS NULL) AS sem_resultado, "
                   f"count(*) FILTER (WHERE f.nominal) AS nominais "
-                  f"FROM {g}.fato_votacao f JOIN {g}.dim_data d USING (sk_data) "
+                  f"FROM {g}.fato_votacao f JOIN {g}.dim_data d USING (sk_data) WHERE true{fa} "
                   f"GROUP BY 1 ORDER BY 1"),
         # Dor 2: por tema, quantos projetos foram APRESENTADOS no período e quantos tiveram
         # alguma VOTAÇÃO no período (em comissão ou no Plenário, apresentados em qualquer data)
         "pauta": (f"SELECT pr.tema_ia_nome AS tema, "
-                  f"count(*) FILTER (WHERE pr.origem = '{ORIGEM_NO_PERIODO}') AS apresentadas, "
+                  f"count(*) FILTER (WHERE {no_periodo}) AS apresentadas, "
                   f"count(v.sk_proposicao) AS votadas, "
                   f"count(*) FILTER (WHERE v.plenario) AS no_plenario, "
-                  f"count(v.sk_proposicao) FILTER (WHERE pr.origem = '{ORIGEM_NO_PERIODO}') "
+                  f"count(v.sk_proposicao) FILTER (WHERE {no_periodo}) "
                   f"AS apresentadas_e_votadas "
                   f"FROM {g}.dim_proposicao pr "
                   f"LEFT JOIN (SELECT sk_proposicao, bool_or(sigla_orgao = 'PLEN') AS plenario "
-                  f"FROM {g}.fato_votacao GROUP BY 1) v USING (sk_proposicao) "
+                  f"FROM {g}.fato_votacao f WHERE true{fa} GROUP BY 1) v USING (sk_proposicao) "
                   f"WHERE pr.sigla_tipo IN ({tipos_projeto}) AND pr.tema_ia NOT IN ({sem_tema}) "
                   f"GROUP BY 1"),
         # Exemplos de projetos votados de cada tema (os de votação mais recente)
@@ -120,13 +133,13 @@ def consultas(g):
                      f"ORDER BY max(d.data) DESC, pr.identificacao) AS n "
                      f"FROM {g}.fato_votacao f JOIN {g}.dim_proposicao pr USING (sk_proposicao) "
                      f"JOIN {g}.dim_data d USING (sk_data) "
-                     f"WHERE pr.sigla_tipo IN ({tipos_projeto}) AND pr.tema_ia NOT IN ({sem_tema}) "
+                     f"WHERE pr.sigla_tipo IN ({tipos_projeto}) AND pr.tema_ia NOT IN ({sem_tema}){fa} "
                      f"GROUP BY pr.sk_proposicao, pr.tema_ia_nome, pr.identificacao, pr.ementa"
                      f") x WHERE n <= 3 ORDER BY tema, n"),
         # Deputados que votaram por partido (para o tamanho de cada bloco)
         "deputados_partido": (f"SELECT p.sigla, count(DISTINCT f.sk_deputado) AS deputados "
                               f"FROM {g}.fato_voto f JOIN {g}.dim_partido p USING (sk_partido) "
-                              f"WHERE f.sk_partido > 0 GROUP BY 1"),
+                              f"WHERE f.sk_partido > 0{fa} GROUP BY 1"),
         # Dor 3: quantas votações registram o voto de cada deputado (nominais)
         "transparencia": (f"SELECT count(*) AS votacoes, "
                           f"count(*) FILTER (WHERE nominal) AS nominais, "
@@ -138,25 +151,31 @@ def consultas(g):
                           f"AS proposicoes_votadas, "
                           f"count(DISTINCT sk_proposicao) FILTER (WHERE nominal AND sk_proposicao > 0) "
                           f"AS proposicoes_com_nominal "
-                          f"FROM {g}.fato_votacao"),
+                          f"FROM {g}.fato_votacao f WHERE true{fa}"),
         "tema_partido": (f"SELECT pr.tema_ia_nome AS tema, p.sigla, "
                          f"count(DISTINCT f.id_votacao) AS votacoes, "
                          f"sum(f.voto_sim) AS sim, sum(f.voto_nao) AS nao "
                          f"FROM {g}.fato_voto f JOIN {g}.dim_proposicao pr USING (sk_proposicao) "
                          f"JOIN {g}.dim_partido p USING (sk_partido) "
                          f"WHERE pr.tema_ia NOT IN ({sem_tema}) AND NOT f.tipo_voto_indisponivel "
-                         f"AND f.sk_partido > 0 GROUP BY 1, 2"),
+                         f"AND f.sk_partido > 0{fa} GROUP BY 1, 2"),
     }
 
 
-def consultas_historico(h):
-    """Tela "Quem decide": votações nominais do Plenário de 2 anos (src/historico_plenario.py)."""
+def consultas_historico(h, ano=None):
+    """Tela "Quem decide": votações nominais do Plenário de 2 anos (src/historico_plenario.py).
+
+    `ano`: None = os 2 anos; 2025, 2026... = só as votações daquele ano civil.
+    """
+    do_ano = f" AND extract(year FROM data) = {int(ano)}" if ano is not None else ""
+    ids = (f" AND {{c}} IN (SELECT id FROM {h}.votacoes_plenario WHERE true{do_ano})"
+           if ano is not None else "")
     return {
         "periodo": (f"SELECT min(data) AS inicio, max(data) AS fim, count(*) AS votacoes, "
                     f"count(*) FILTER (WHERE nominal AND NOT votos_indisponiveis) AS nominais "
-                    f"FROM {h}.votacoes_plenario"),
+                    f"FROM {h}.votacoes_plenario WHERE true{do_ano}"),
         "nominais": (f"SELECT id AS id_votacao, data, aprovacao AS aprovada "
-                     f"FROM {h}.votacoes_plenario WHERE nominal AND NOT votos_indisponiveis "
+                     f"FROM {h}.votacoes_plenario WHERE nominal AND NOT votos_indisponiveis{do_ano} "
                      f"ORDER BY data, id"),
         "partidos": (f"SELECT id_votacao, deputado_sigla_partido AS sigla, "
                      f"count(*) FILTER (WHERE tipo_voto_padronizado = 'sim') AS sim, "
@@ -164,8 +183,8 @@ def consultas_historico(h):
                      f"count(*) FILTER (WHERE tipo_voto_padronizado = 'abstencao') AS abstencao, "
                      f"count(*) FILTER (WHERE tipo_voto_padronizado = 'obstrucao') AS obstrucao "
                      f"FROM {h}.votos_plenario "
-                     f"WHERE deputado_sigla_partido IS NOT NULL AND NOT tipo_voto_indisponivel "
-                     f"GROUP BY 1, 2"),
+                     f"WHERE deputado_sigla_partido IS NOT NULL AND NOT tipo_voto_indisponivel"
+                     f"{ids.format(c='id_votacao')} GROUP BY 1, 2"),
         # Governismo: votos sim/não dos deputados de cada partido iguais à orientação do
         # Governo, só nas votações em que o Governo orientou Sim ou Não
         "governismo": (f"SELECT v.deputado_sigla_partido AS sigla, count(*) AS votos, "
@@ -175,10 +194,11 @@ def consultas_historico(h):
                        f"ON o.id_votacao = v.id_votacao AND o.sigla_orientacao = 'Governo' "
                        f"AND o.orientacao IN ('sim', 'nao') "
                        f"WHERE v.tipo_voto_padronizado IN ('sim', 'nao') "
-                       f"AND v.deputado_sigla_partido IS NOT NULL AND NOT v.tipo_voto_indisponivel "
-                       f"GROUP BY 1"),
+                       f"AND v.deputado_sigla_partido IS NOT NULL AND NOT v.tipo_voto_indisponivel"
+                       f"{ids.format(c='v.id_votacao')} GROUP BY 1"),
         "votacoes_orientadas": (f"SELECT count(DISTINCT id_votacao) AS n FROM {h}.orientacoes_plenario "
-                                f"WHERE sigla_orientacao = 'Governo' AND orientacao IN ('sim', 'nao')"),
+                                f"WHERE sigla_orientacao = 'Governo' AND orientacao IN ('sim', 'nao')"
+                                f"{ids.format(c='id_votacao')}"),
     }
 
 
@@ -443,13 +463,13 @@ def ler_revisao():
         return None
 
 
-def ler_historico(conexao, schema):
+def ler_historico(conexao, schema, ano=None):
     """Nominais do Plenário de 2 anos, no mesmo formato de `nominais`. None se não houver."""
     from src.banco import tabela_existe
     if not (tabela_existe(conexao, schema, "votacoes_plenario")
             and tabela_existe(conexao, schema, "votos_plenario")):
         return None
-    q = consultas_historico(schema)
+    q = consultas_historico(schema, ano)
     periodo = _linhas(conexao, q["periodo"])[0]
     if not periodo["nominais"]:
         return None
@@ -491,10 +511,16 @@ def nome_categoria(tipo):
     return t[:1].upper() + t[1:]
 
 
-def consultas_despesas(h):
-    """Cota parlamentar (src/despesas_deputados.py): últimos MESES_COTA meses fechados."""
-    janela = (f"ano_mes < to_char(current_date, 'YYYY-MM') AND "
-              f"ano_mes >= to_char(current_date - interval '{MESES_COTA} months', 'YYYY-MM')")
+def consultas_despesas(h, ano=None):
+    """Cota parlamentar (src/despesas_deputados.py): só meses fechados.
+
+    `ano`: None = os últimos MESES_COTA meses; 2025, 2026... = os meses daquele ano civil.
+    """
+    if ano is None:
+        janela = (f"ano_mes < to_char(current_date, 'YYYY-MM') AND "
+                  f"ano_mes >= to_char(current_date - interval '{MESES_COTA} months', 'YYYY-MM')")
+    else:
+        janela = f"ano_mes < to_char(current_date, 'YYYY-MM') AND ano_mes LIKE '{int(ano)}-%'"
     t = f"{h}.despesas_deputados"
     return {
         "mensal": (f"SELECT ano_mes, sum(valor_liquido) AS valor, count(DISTINCT id_deputado) AS deputados "
@@ -571,11 +597,11 @@ def dados_cota(mensal, deputados, categorias, fornecedores):
             "min_meses": MIN_MESES_COTA}
 
 
-def ler_despesas(conexao, schema):
+def ler_despesas(conexao, schema, ano=None):
     from src.banco import tabela_existe
     if not tabela_existe(conexao, schema, "despesas_deputados"):
         return None
-    q = consultas_despesas(schema)
+    q = consultas_despesas(schema, ano)
     mensal = _linhas(conexao, q["mensal"])
     if not mensal:
         return None
@@ -626,18 +652,65 @@ def dados_quem_decide(nominais_180d, deputados_partido, historico):
                        "min_votos": pos.MIN_VOTOS_COMPORTAMENTO, "faixas": pos.FAIXAS}}
 
 
+def anos_do_periodo(inicio, fim):
+    """Anos civis que ganham um filtro próprio: os que têm dados desde janeiro.
+
+    Ex.: dados de 09/12/2024 a 09/12/2026 -> [2025, 2026]; as semanas de dez/2024 só
+    entram no período todo ("2 anos").
+    """
+    if not inicio or not fim:
+        return []
+    inicio, fim = date.fromisoformat(str(inicio)[:10]), date.fromisoformat(str(fim)[:10])
+    return [a for a in range(inicio.year, fim.year + 1) if inicio <= date(a, 1, 31)]
+
+
+def ler_periodo(conexao, nomes, ano=None):
+    """Tudo o que muda com o período escolhido (gold, histórico do Plenário e cota)."""
+    q = consultas(nomes["gold"], ano)
+    d = {nome: _linhas(conexao, q[nome]) for nome in
+         ["linhas", "resumo", "nominais", "coesao", "deputados", "meses", "pauta",
+          "transparencia", "tema_partido", "exemplos", "deputados_partido"]}
+    d["nominais"] = juntar_votos_partido(d["nominais"], _linhas(conexao, q["nominais_partido"]))
+    schema_h = nomes.get("historico", config.SCHEMA_HISTORICO)
+    historico = ler_historico(conexao, schema_h, ano)
+    d["cota"] = ler_despesas(conexao, schema_h, ano)
+    d["linhas"] = {l["tabela"]: l["linhas"] for l in d["linhas"]}
+    d["resumo"] = d["resumo"][0]
+    d["pauta"] = indicador_pauta(d["pauta"])
+    d["transparencia"] = indicador_transparencia(d["transparencia"][0])
+    d["quem_decide"] = dados_quem_decide(d["nominais"], d.pop("deputados_partido"), historico)
+    d["grupo_partido"] = {l["sigla"]: grupo(l["sigla"]) for v in d["nominais"] for l in v["partidos"]}
+    d["ano"] = ano
+    return d
+
+
+def resumo_comparacao(p):
+    """Os números de um período que a comparação entre anos mostra lado a lado."""
+    t, qd, cota = p["transparencia"], p["quem_decide"], p.get("cota")
+    aprovadas = sum(m["aprovadas"] for m in p["meses"])
+    return {"votacoes": t["votacoes"], "pct_aprovadas": pct(aprovadas, t["votacoes"]),
+            "pct_nominais": t["pct_nominais"],
+            "nominais_plenario": qd["base"]["nominais"],
+            "blocos": {b["grupo"]: b["pct_lado_vencedor"] for b in qd["blocos"] if b["votacoes"]},
+            "governismo": {x["sigla"]: x["governismo"] for x in qd["partidos"]
+                           if x["governismo"] is not None and x["votos_governismo"] >= 50},
+            "cota_mensal": (round(cota["total"] / len(cota["mensal"]), 2)
+                            if cota and cota["mensal"] else None),
+            "cota_meses": len(cota["mensal"]) if cota else 0,
+            "mais_votado": (max(p["pauta"]["temas"], key=lambda x: x["votadas"])["tema"]
+                            if p["pauta"]["temas"] else None)}
+
+
 def ler_dados(engine, nomes):
+    """Um bloco de dados por período: os 2 anos ("todos") e cada ano civil com dados desde janeiro."""
     from src.classificacao_banco import ler_dados_resumo, resumir
 
-    g = nomes["gold"]
-    q = consultas(g)
     with engine.connect() as c:
-        d = {nome: _linhas(c, q[nome]) for nome in
-             ["linhas", "resumo", "nominais", "coesao", "deputados", "meses", "pauta",
-              "transparencia", "tema_partido", "exemplos", "deputados_partido"]}
-        d["nominais"] = juntar_votos_partido(d["nominais"], _linhas(c, q["nominais_partido"]))
-        historico = ler_historico(c, nomes.get("historico", config.SCHEMA_HISTORICO))
-        cota = ler_despesas(c, nomes.get("historico", config.SCHEMA_HISTORICO))
+        periodos = {"todos": ler_periodo(c, nomes)}
+        anos = anos_do_periodo(periodos["todos"]["resumo"]["inicio"],
+                               periodos["todos"]["resumo"]["fim"])
+        for ano in anos:
+            periodos[str(ano)] = ler_periodo(c, nomes, ano)
     classificacoes, oficiais, custo, n_classificaveis = ler_dados_resumo(engine, nomes)
     projetos = [x for x in classificacoes if x["sigla_tipo"] in config.TIPOS_PROJETO]
     por_origem = {}
@@ -646,30 +719,29 @@ def ler_dados(engine, nomes):
         por_origem[x["origem_tema"]] = por_origem.get(x["origem_tema"], 0) + 1
         if x["origem_tema"] == "ia":  # a herança copia o tema; a confiança é da IA
             por_confianca[x["confianca"]] += 1
-    d["ia"] = dados_ia(resumir(projetos, oficiais), custo, por_origem, ler_revisao(),
-                       sum(int(n) for n in n_classificaveis.values()))
-    d["ia"]["por_confianca"] = por_confianca
-    d["linhas"] = {l["tabela"]: l["linhas"] for l in d["linhas"]}
-    d["resumo"] = d["resumo"][0]
-    d["pauta"] = indicador_pauta(d["pauta"])
-    d["transparencia"] = indicador_transparencia(d["transparencia"][0])
-    d["quem_decide"] = dados_quem_decide(d["nominais"], d.pop("deputados_partido"), historico)
-    d["grupo_partido"] = {l["sigla"]: grupo(l["sigla"]) for v in d["nominais"] for l in v["partidos"]}
-    d["fonte_posicao"] = pos.FONTE
-    d["mes_eleicao"] = MES_ELEICAO
-    d["limites"] = {"min_votacoes_lado": MIN_VOTACOES_LADO, "min_votos_lado": MIN_VOTOS_LADO}
-    d["temas_lista"] = [nome for cod, nome in TEMAS.items()]
-    d["cota"] = cota
-    d["gerado_em"] = datetime.now().strftime("%d/%m/%Y %H:%M")
-    return d
+    ia = dados_ia(resumir(projetos, oficiais), custo, por_origem, ler_revisao(),
+                  sum(int(n) for n in n_classificaveis.values()))
+    ia["por_confianca"] = por_confianca
+    return {
+        "periodos": periodos,
+        "anos": [str(a) for a in anos],
+        "padrao": str(anos[-1]) if anos else "todos",
+        "comparacao": {k: resumo_comparacao(v) for k, v in periodos.items() if k != "todos"},
+        "ia": ia,
+        "fonte_posicao": pos.FONTE,
+        "mes_eleicao": MES_ELEICAO,
+        "limites": {"min_votacoes_lado": MIN_VOTACOES_LADO, "min_votos_lado": MIN_VOTOS_LADO},
+        "temas_lista": [nome for cod, nome in TEMAS.items()],
+        "gerado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+    }
 
 
 def gerar_dashboard(engine, nomes, log, caminho=ARQUIVO_DASHBOARD):
     dados = ler_dados(engine, nomes)
     caminho.parent.mkdir(parents=True, exist_ok=True)
     caminho.write_text(montar_html(dados, TEMPLATE.read_text(encoding="utf-8")), encoding="utf-8")
-    log.info("Dashboard salvo em %s (%d votações nominais, %d KB)", caminho,
-             len(dados["nominais"]), caminho.stat().st_size // 1024)
+    log.info("Dashboard salvo em %s (períodos: %s; %d KB)", caminho,
+             ", ".join(dados["periodos"]), caminho.stat().st_size // 1024)
     return caminho
 
 

@@ -254,3 +254,62 @@ def test_custo_tokens_sem_classificacoes():
     c = custo_tokens(0, 0, 0, 0, 0)
     assert c["custo_por_mil_usd"] is None and c["custo_mes_usd"] is None
     assert c["tokens_por_proposicao"] is None
+
+
+# ---------------------------------------------------------------- filtro por ano civil
+def test_anos_do_periodo_so_anos_com_dados_desde_janeiro():
+    from src.dashboard import anos_do_periodo
+    assert anos_do_periodo(date(2024, 12, 9), date(2026, 12, 9)) == [2025, 2026]
+    assert anos_do_periodo("2025-01-20", "2025-06-30") == [2025]
+    assert anos_do_periodo(date(2025, 3, 1), date(2025, 12, 1)) == []
+    assert anos_do_periodo(None, None) == []
+
+
+def test_consultas_com_ano_filtram_todas_as_tabelas_fato():
+    from src.dashboard import filtro_ano
+    assert filtro_ano("gold", None) == ""
+    sem_ano, com_ano = consultas("gold_teste"), consultas("gold_teste", 2025)
+    assert "ano = 2025" not in " ".join(sem_ano.values())
+    for nome, sql in com_ano.items():
+        assert "gold_teste." in sql and " gold." not in sql, nome
+        if nome != "linhas":  # contagem das tabelas: não depende do período
+            assert "ano = 2025" in sql or "= 2025" in sql, nome
+    assert "extract(year FROM pr.data_apresentacao) = 2025" in com_ano["pauta"]
+
+
+def test_consultas_historico_e_despesas_com_ano():
+    from src.dashboard import consultas_despesas
+    h = consultas_historico("historico_teste", 2026)
+    for nome, sql in h.items():
+        assert "historico_teste." in sql and "2026" in sql, nome
+    assert "2026" not in " ".join(consultas_historico("historico_teste").values())
+    d = consultas_despesas("historico_teste", 2025)
+    for nome, sql in d.items():
+        assert "LIKE '2025-%'" in sql and "ano_mes < to_char(current_date" in sql, nome
+
+
+def test_resumo_comparacao():
+    from src.dashboard import resumo_comparacao
+    p = {"transparencia": {"votacoes": 200, "pct_nominais": 4.0},
+         "meses": [{"aprovadas": 150}, {"aprovadas": 40}],
+         "quem_decide": {"base": {"nominais": 30},
+                         "blocos": [{"grupo": "Esquerda", "votacoes": 30, "pct_lado_vencedor": 80.0},
+                                    {"grupo": "Fora da pesquisa", "votacoes": 0, "pct_lado_vencedor": None}],
+                         "partidos": [{"sigla": "PT", "governismo": 98.0, "votos_governismo": 900},
+                                      {"sigla": "NOVO", "governismo": 15.0, "votos_governismo": 10},
+                                      {"sigla": "X", "governismo": None, "votos_governismo": 0}]},
+         "cota": {"total": 300.0, "mensal": [{}, {}, {}]},
+         "pauta": {"temas": [{"tema": "Saúde", "votadas": 5}, {"tema": "Economia", "votadas": 9}]}}
+    r = resumo_comparacao(p)
+    assert r["votacoes"] == 200 and r["pct_aprovadas"] == 95.0 and r["nominais_plenario"] == 30
+    assert r["blocos"] == {"Esquerda": 80.0}
+    assert r["governismo"] == {"PT": 98.0}  # NOVO com menos de 50 votos fica de fora
+    assert r["cota_mensal"] == 100.0 and r["cota_meses"] == 3
+    assert r["mais_votado"] == "Economia"
+    p["cota"] = None
+    assert resumo_comparacao(p)["cota_mensal"] is None
+
+
+def test_template_escolhe_o_periodo_pelo_endereco():
+    t = TEMPLATE.read_text(encoding="utf-8")
+    assert "TODOS.periodos[PERIODO]" in t and 'id="anos"' in t and 'id="comp-card"' in t
