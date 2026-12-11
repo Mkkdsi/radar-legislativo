@@ -222,6 +222,24 @@ def test_limite_por_minuto_espera_e_tenta_de_novo():
     assert esperas == [3.0] and uso["entrada"] == 100
 
 
+def test_erro_503_espera_cada_vez_mais_e_tenta_de_novo():
+    erro_503 = errors.ServerError(503, {"error": {"code": 503, "message": "ocupado"}})
+    cliente = ClienteFalso([erro_503, erro_503, erro_503,
+                            Resposta(resposta_json(item_valido(1)), Uso(100, 10))])
+    esperas = []
+    texto, uso = c.chamar_modelo(cliente, "p", "e", LOG, esperar=esperas.append, parametros={})
+    assert esperas == [30.0, 60.0, 120.0] and uso["entrada"] == 100
+
+
+def test_erro_503_desiste_depois_de_cerca_de_7_minutos():
+    erro_503 = errors.ServerError(503, {"error": {"code": 503, "message": "ocupado"}})
+    cliente = ClienteFalso([erro_503] * config.TENTATIVAS_IA)
+    esperas = []
+    with pytest.raises(c.ErroIA, match="503"):
+        c.chamar_modelo(cliente, "p", "e", LOG, esperar=esperas.append, parametros={})
+    assert esperas == [30.0, 60.0, 120.0, 240.0]
+
+
 def test_limite_diario_para_na_hora():
     cliente = ClienteFalso([erro_429("GenerateRequestsPerDayPerProjectPerModel-FreeTier")])
     with pytest.raises(c.LimiteDiarioAtingido):

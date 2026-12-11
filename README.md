@@ -49,7 +49,7 @@ flowchart LR
   uma transação única, então uma falha não deixa o banco pela metade.
 - **Cada camada é independente:** se a IA ou a gold falharem, os dados do dia continuam salvos e
   o que faltou é refeito na próxima execução.
-- **238 testes automáticos** rodam no GitHub Actions antes de qualquer carga.
+- **240 testes automáticos** rodam no GitHub Actions antes de qualquer carga.
 - **Conferido contra a fonte:** na conferência de 08/12/2026, o total de votações do banco bateu
   com o da API, mês a mês (24.605 na época). Foi essa conferência que revelou um defeito da própria API (ver [Decisões](#decisões-e-por-quê)).
 
@@ -166,7 +166,7 @@ independentes. As regras estão em [src/posicao_partidos.py](src/posicao_partido
 ```powershell
 python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
 copy .env.example .env            # preencha DATABASE_URL e GEMINI_API_KEY (nunca vai para o Git)
-python -m pytest -q               # 238 testes
+python -m pytest -q               # 240 testes
 python -m src.extracao --incremental   # rotina do dia: API → bronze → silver → IA → gold
 python -m src.historico_plenario  # (uma vez) 2 anos de votações nominais do Plenário e orientações
 python -m src.despesas_deputados --meses 24   # (uma vez) 24 meses da cota parlamentar
@@ -605,6 +605,8 @@ da Câmara e os nossos.
   por dia, conservadores).
   - Entre uma chamada e outra o código faz uma pausa.
   - Se o Google responder "limite por minuto", ele espera o tempo pedido e tenta de novo.
+  - Se o Google estiver instável (erro 503, comum perto das 6h), ele espera 30 s, 1, 2 e 4 min
+    entre as tentativas (cerca de 7,5 min). Se ainda falhar, o que faltou fica para a próxima execução.
   - Se a **cota diária** acabar, ele para (status `limite_diario`) e continua na próxima
     execução. A cota zera à meia-noite do horário do Pacífico.
 - **Privacidade:** no free tier, o Google pode usar o conteúdo enviado para melhorar os produtos

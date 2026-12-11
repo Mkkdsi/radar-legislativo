@@ -322,7 +322,10 @@ def chamar_modelo(cliente, prompt, entrada, log, esperar=time.sleep, parametros=
                         "do horário do Pacífico; rode de novo depois disso.") from erro
                 motivo = "limite por minuto"
             elif erro.code >= 500:
-                espera, motivo = 10.0 * tentativa, f"erro {erro.code} do Google"
+                # O Google costuma ficar instável por alguns minutos (visto às 6h em 10 e
+                # 11/12/2026): esperas que dobram (30 s, 1, 2 e 4 min, cerca de 7,5 min no
+                # total) aguentam a instabilidade sem atrasar muito a rotina.
+                espera, motivo = config.ESPERA_5XX_IA * 2 ** (tentativa - 1), f"erro {erro.code} do Google"
             else:
                 raise ErroIA(f"O Gemini recusou o pedido ({erro.code} {erro.status}): "
                              f"{erro.message}") from erro

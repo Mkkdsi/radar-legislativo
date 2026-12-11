@@ -163,7 +163,10 @@ PROPOSICOES_POR_CHAMADA = 20
 LIMITE_CHAMADAS_POR_MINUTO = 10
 LIMITE_CHAMADAS_POR_DIA = 500
 # Quantas vezes esperar e tentar de novo quando a API pede para ir mais devagar (429)
+# ou quando o Google está instável (5xx)
 TENTATIVAS_IA = 5
+# Erro 5xx: primeira espera em segundos; dobra a cada tentativa (30 s, 1, 2 e 4 min)
+ESPERA_5XX_IA = 30.0
 MAX_TEMAS_SECUNDARIOS = 2
 TAMANHO_MAX_RESUMO = 200
 # Preço do plano PAGO (Standard), em dólares por 1 milhão de tokens, para estimar
