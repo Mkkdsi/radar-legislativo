@@ -65,10 +65,10 @@
     },
     {
       "parameters": {
-        "amount": 45,
+        "amount": 10,
         "unit": "minutes"
       },
-      "name": "Esperar a rotina (45 min)",
+      "name": "Esperar 10 min",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
@@ -132,6 +132,38 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "rotina-terminou",
+              "leftValue": "={{ !$json.workflow_runs || !$json.workflow_runs[0] || $json.workflow_runs[0].status === 'completed' || $runIndex >= 12 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "A rotina terminou?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        940,
+        200
+      ]
+    },
+    {
+      "parameters": {
         "method": "GET",
         "url": "={{ $json.workflow_runs[0].jobs_url }}",
         "authentication": "genericCredentialType",
@@ -155,7 +187,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        940,
+        1160,
         200
       ],
       "onError": "continueRegularOutput",
@@ -171,7 +203,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1160,
+        1380,
         200
       ],
       "onError": "continueRegularOutput",
@@ -185,7 +217,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1380,
+        1600,
         200
       ]
     },
@@ -202,7 +234,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1600,
+        1820,
         200
       ]
     }
@@ -234,14 +266,14 @@
       "main": [
         [
           {
-            "node": "Esperar a rotina (45 min)",
+            "node": "Esperar 10 min",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Esperar a rotina (45 min)": {
+    "Esperar 10 min": {
       "main": [
         [
           {
@@ -267,7 +299,25 @@
       "main": [
         [
           {
+            "node": "A rotina terminou?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A rotina terminou?": {
+      "main": [
+        [
+          {
             "node": "Etapas no GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Esperar 10 min",
             "type": "main",
             "index": 0
           }

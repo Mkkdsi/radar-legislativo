@@ -57,10 +57,26 @@ def test_ligacoes_do_fluxo():
     ligacoes = _fluxo()["connections"]
     destino = lambda origem: ligacoes[origem]["main"][0][0]["node"]
     assert destino("Todo dia às 6h (Brasília)") == "Disparar GitHub Actions"
-    assert destino("Disparar GitHub Actions") == "Esperar a rotina (45 min)"
+    assert destino("Disparar GitHub Actions") == "Esperar 10 min"
+    assert destino("Esperar 10 min") == "Status no GitHub"
+    assert destino("Status no GitHub") == "A rotina terminou?"
     assert destino("Testar só o resumo (sem disparar)") == "Status no GitHub"
+    # Laço: "sim" segue para o alerta; "não" volta para a espera de 10 min
+    sim, nao = ligacoes["A rotina terminou?"]["main"]
+    assert sim[0]["node"] == "Etapas no GitHub" and nao[0]["node"] == "Esperar 10 min"
     assert destino("Montar mensagem") == "Enviar no Telegram"
     nomes = {n["name"] for n in _fluxo()["nodes"]}
     for origem, saidas in ligacoes.items():
         assert origem in nomes
         assert all(s["node"] in nomes for grupo in saidas["main"] for s in grupo)
+
+
+def test_laco_tem_saida_e_limite():
+    """O laço não pode rodar para sempre: sai quando a rotina termina, quando o GitHub
+    não responde ou depois de 13 conferências (130 min, mais que o limite de 120 min do Actions)."""
+    espera = _no("Esperar 10 min")["parameters"]
+    assert espera == {"amount": 10, "unit": "minutes"}
+    condicao = _no("A rotina terminou?")["parameters"]["conditions"]["conditions"][0]["leftValue"]
+    assert "status === 'completed'" in condicao
+    assert "!$json.workflow_runs" in condicao
+    assert "$runIndex >= 12" in condicao

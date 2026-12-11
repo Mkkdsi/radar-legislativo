@@ -49,7 +49,7 @@ flowchart LR
   uma transação única, então uma falha não deixa o banco pela metade.
 - **Cada camada é independente:** se a IA ou a gold falharem, os dados do dia continuam salvos e
   o que faltou é refeito na próxima execução.
-- **240 testes automáticos** rodam no GitHub Actions antes de qualquer carga.
+- **241 testes automáticos** rodam no GitHub Actions antes de qualquer carga.
 - **Conferido contra a fonte:** na conferência de 08/12/2026, o total de votações do banco bateu
   com o da API, mês a mês (24.605 na época). Foi essa conferência que revelou um defeito da própria API (ver [Decisões](#decisões-e-por-quê)).
 
@@ -166,7 +166,7 @@ independentes. As regras estão em [src/posicao_partidos.py](src/posicao_partido
 ```powershell
 python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
 copy .env.example .env            # preencha DATABASE_URL e GEMINI_API_KEY (nunca vai para o Git)
-python -m pytest -q               # 240 testes
+python -m pytest -q               # 241 testes
 python -m src.extracao --incremental   # rotina do dia: API → bronze → silver → IA → gold
 python -m src.historico_plenario  # (uma vez) 2 anos de votações nominais do Plenário e orientações
 python -m src.despesas_deputados --meses 24   # (uma vez) 24 meses da cota parlamentar
@@ -438,6 +438,10 @@ n8n (no seu PC, 6h de Brasília) --chama a API do GitHub--> GitHub Actions
   desligado, porque quem agenda é o n8n.
 - `n8n/workflow_radar_legislativo.json`: fluxo para importar no n8n.
   - **Disparo:** gatilho às 6h (fuso `America/Sao_Paulo`) e chamada à API do GitHub.
+  - **Espera pelo fim da rotina:** a cada 10 min o n8n confere no GitHub se a rotina terminou
+    (nó **"A rotina terminou?"**) e segue para o alerta assim que ela acaba. Num dia normal a
+    rotina leva cerca de 30 min, mas em 11/12/2026, com a API da Câmara lenta, levou 75 min. O
+    laço para depois de 13 conferências (130 min), porque o GitHub Actions corta a rotina em 120 min.
   - **Alerta diário no Telegram**, depois que a rotina termina. Ele roda
     [sql/resumo_diario.sql](sql/resumo_diario.sql) (só leitura) e informa a data, as proposições
     novas, os 3 temas mais frequentes, as votações novas e qualquer etapa que falhou.
@@ -451,7 +455,8 @@ n8n (no seu PC, 6h de Brasília) --chama a API do GitHub--> GitHub Actions
     ![Execução das 6h no n8n em 10/12/2026](docs/prints/n8n_execucao.png)
 
     *A mesma rotina vista no n8n: disparo às 6h, chamada ao GitHub, espera de 45 min, conferência
-    do status e das etapas, resumo no banco e envio no Telegram, todos com ✓ (45 min no total).*
+    do status e das etapas, resumo no banco e envio no Telegram, todos com ✓ (45 min no total).
+    Essa era a versão do fluxo em 10/12; hoje a espera fixa de 45 min virou a conferência a cada 10 min.*
 
   - **Nenhum token no arquivo:** ficam todos nas **Credentials** do n8n.
     - **GitHub:** token fine-grained, só deste repositório, com permissão **Actions: Read and
